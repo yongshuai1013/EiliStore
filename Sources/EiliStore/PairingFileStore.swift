@@ -417,6 +417,62 @@ final class PairingFileStore: @unchecked Sendable {
         }
     }
 
+    /// Bounded bytes of the currently resolvable Lockdown record (canonical
+    /// or legacy), regardless of the protocol preference. Used only as the
+    /// bootstrap source for in-app generation (device-key SPKI extraction
+    /// and host-side value reuse); connection clients keep using
+    /// validatedConnectionData(at:).
+    func lockdownBootstrapData() -> Data? {
+        lock.lock(); defer { lock.unlock() }
+        guard let url = selectedLockdownURL() else { return nil }
+        return try? readBoundedData(at: url)
+    }
+
+    /// Persist a freshly generated Lockdown record under a new,
+    /// clearly-marked filename. Never overwrites any existing file and
+    /// never changes which record is selected; the generated file joins
+    /// the inventory as an additional (legacy-path) record.
+    @discardableResult
+    func saveGeneratedLockdown(_ data: Data) throws -> URL {
+        lock.lock(); defer { lock.unlock() }
+        guard data.count <= Self.maximumFileSize else { throw PairingStoreError.tooLarge }
+        guard lockdownDictionary(data) != nil else { throw PairingStoreError.invalidLockdown }
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            guard !isSymbolicLink(directory) else { throw PairingStoreError.storageFailed }
+            try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+            #if canImport(Darwin)
+            var protectedDirectory = directory
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try protectedDirectory.setResourceValues(values)
+            #endif
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyyMMdd-HHmmss"
+            let stamp = formatter.string(from: Date())
+            var destination = directory.appendingPathComponent("PairingFile_Generated-\(stamp).plist")
+            var counter = 2
+            while fileManager.fileExists(atPath: destination.path) || isSymbolicLink(destination) {
+                destination = directory.appendingPathComponent("PairingFile_Generated-\(stamp)-\(counter).plist")
+                counter += 1
+            }
+            #if os(iOS)
+            try fileManager.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: directory.path)
+            try data.write(to: destination, options: [.completeFileProtectionUntilFirstUserAuthentication])
+            #else
+            try data.write(to: destination)
+            #endif
+            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+            return destination
+        } catch let error as PairingStoreError {
+            throw error
+        } catch {
+            // Filesystem errors may contain paths or credential values. Never forward them.
+            throw PairingStoreError.storageFailed
+        }
+    }
+
     func delete(_ type: PairingType) throws {
         lock.lock(); defer { lock.unlock() }
         guard !isSymbolicLink(directory) else { throw PairingStoreError.storageFailed }

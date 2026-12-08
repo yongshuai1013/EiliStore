@@ -82,6 +82,9 @@ jobs:
       - name: Build RustLogin static library (isideload login, iOS 15)
         run: bash Scripts/build-rust-login.sh
 
+      - name: Build RustPair static library (in-app pairing generation, iOS 15)
+        run: bash Scripts/build-rust-pair.sh
+
       - name: Generate standard production project (both engines, remote default)
         run: |
           brew install xcodegen

@@ -118,7 +118,31 @@ final class RustDeviceTransport {
             return (-2, 0)
         }
         guard typeAndData.0 == .lockdown else { return (-3, 0) }
-        let data = typeAndData.1
+        return attemptStartSession(client: client, pairingData: typeAndData.1)
+    }
+
+    /// Connects a lockdown client using caller-supplied pairing bytes instead
+    /// of the store's selected record. Exists so a freshly generated record —
+    /// deliberately NOT the selected one — can be verified through the same
+    /// provider path before the user decides to rely on it.
+    func connectLockdown(pairingData: Data, host: String) throws -> OpaquePointer {
+        disconnect()
+        do {
+            try RustLoggingPrivacy.ensureConfigured()
+        } catch {
+            throw Self.failure("無法初始化安全裝置記錄。", category: .initialization)
+        }
+        try createLockdown(host: host, data: pairingData)
+        guard let provider else { throw Self.failure("無法建立配對傳輸。", category: .transport) }
+        var client: OpaquePointer?
+        let error = lockdownd_connect(provider, &client)
+        try Self.check(error, message: "無法連接裝置服務；請確認配對仍有效及服務可用。", category: .serviceConnection)
+        guard let client else { throw Self.failure("裝置服務未返回連線。", category: .serviceConnection) }
+        return client
+    }
+
+    /// Data-based core of the diagnostic StartSession attempt above.
+    func attemptStartSession(client: OpaquePointer, pairingData data: Data) -> (code: Int32, subCode: Int32)? {
         var pairing: OpaquePointer?
         let parseError = data.withUnsafeBytes {
             idevice_pairing_file_from_bytes($0.baseAddress?.assumingMemoryBound(to: UInt8.self), UInt(data.count), &pairing)

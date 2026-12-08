@@ -41,9 +41,10 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) EILI_ON_DEVICE_ANISETTE"
         SWIFT_OBJC_BRIDGING_HEADER: Sources/EiliStore/EiliStore-Bridging-Header.h
         # RustLogin 靜態庫（Scripts/build-rust-login.sh 先行構建，CI 先跑該步）
-        HEADER_SEARCH_PATHS: $(SRCROOT)/build/rust-login-out/include
-        LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/rust-login-out/lib/$(PLATFORM_NAME)
-        OTHER_LDFLAGS: -lapparition_anisette
+        # RustPair 靜態庫（Scripts/build-rust-pair.sh 先行構建，CI 先跑該步）
+        HEADER_SEARCH_PATHS: $(SRCROOT)/build/rust-login-out/include $(SRCROOT)/build/rust-pair-out/include
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/build/rust-login-out/lib/$(PLATFORM_NAME) $(SRCROOT)/build/rust-pair-out/lib/$(PLATFORM_NAME)
+        OTHER_LDFLAGS: -lapparition_anisette -lrust_pair
     info:
       path: Sources/EiliStore/Info.plist
       properties:

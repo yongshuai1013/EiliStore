@@ -8,6 +8,7 @@ struct PairingFileManagementView: View {
     @State private var preferredProtocol: PairingType?
     @State private var remotePortText = "49152"
     @State private var isPickingLockdown = false
+    @State private var showGeneration = false
     @State private var isUpdating = false
     @State private var message: String?
     @State private var pendingAction: ManagementAction?
@@ -87,6 +88,12 @@ struct PairingFileManagementView: View {
                     requestImport()
                 } label: {
                     Label("匯入／替換 Lockdown 配對檔", systemImage: "square.and.arrow.down")
+                }
+                .disabled(isBusy)
+                Button {
+                    showGeneration = true
+                } label: {
+                    Label("在本機生成配對檔", systemImage: "key.fill")
                 }
                 .disabled(isBusy)
             } header: {
@@ -184,6 +191,9 @@ struct PairingFileManagementView: View {
             }
         } message: {
             Text(pendingAction?.explanation ?? "")
+        }
+        .sheet(isPresented: $showGeneration, onDismiss: reload) {
+            PairingGenerationView()
         }
         .sheet(isPresented: $isPickingLockdown) {
             DocumentPicker(

@@ -1,0 +1,35 @@
+# RustPair — classic-lockdown pairing-record generation for EiliStore.
+#
+# A faithful port of eiliash v0.3.11's `pair` subcommand
+# (yongshuai1013/eiliash, ish/installer/src/pair.rs) as a static library
+# with a small C FFI, built for aarch64-apple-ios like RustLogin
+# (Scripts/build-rust-pair.sh). The ceremony mirrors libimobiledevice
+# (lockdown.c do_pair, userpref.c pair_record_generate_keys_and_certs).
+
+[package]
+name = "rust-pair"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Mint a brand-new classic-lockdown pairing record over the app's own lockdown channel (port of eiliash pair v0.3.11)"
+publish = false
+
+[lib]
+name = "rust_pair"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+plist = "1"
+# The same three crates eiliash pair builds on (versions pinned to
+# eiliash's Cargo.toml, the field-verified combination).
+rsa = { version = "0.9", features = ["sha2"] }
+x509-cert = { version = "0.2", default-features = false, features = ["builder", "pem", "hazmat"] }
+sha2 = { version = "0.10", features = ["oid"] }
+# force-soft: keep SHA-1 on the software backend everywhere (eiliash
+# v0.3.10 post-mortem — a CPUID-dispatched hardware backend is one
+# lying CPUID away from faulting; the software path is byte-identical).
+sha1 = { version = "0.10", features = ["force-soft"] }
+ring = "0.17"
+
+[profile.release]
+strip = true
