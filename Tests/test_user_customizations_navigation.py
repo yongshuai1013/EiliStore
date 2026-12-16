@@ -85,6 +85,22 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertFalse((SOURCES / "AnisetteModeSection.swift").exists())
         self.assertFalse((SOURCES / "AnisettePresentationModel.swift").exists())
 
+    def test_adi_backend_picker_shows_current_and_unavailable_backends(self):
+        page = (SOURCES / "UserCustomizationsView.swift").read_text()
+        self.assertIn('accessibilityIdentifier("anisette-current-backend")', page)
+        self.assertIn("selectedMode.adiBackendName", page)
+        self.assertIn("ForEach(EiliADIBackendOption.all)", page)
+        service = (SOURCES / "EiliAnisetteService.swift").read_text()
+        for name in ["Android ADI（本機）", "macOS ADI", "Windows ADI", "遠端伺服器 ADI"]:
+            self.assertIn(name, service)
+        # macOS/Windows are listed honestly as not implemented, never selectable.
+        self.assertIn('"macOS ADI", detail: "未通：尚未實作，不能選", mode: nil', service)
+        self.assertIn('"Windows ADI", detail: "未通：尚未實作，不能選", mode: nil', service)
+        login = (SOURCES / "LoginView.swift").read_text()
+        self.assertIn('accessibilityIdentifier("login-current-adi-backend")', login)
+        self.assertIn('accessibilityIdentifier("account-adi-backend")', login)
+        self.assertIn("EiliAnisetteMode.savedSessionMode.adiBackendName", login)
+
     def test_library_import_guards_remain_in_service(self):
         # The picker UI is gone with the ODA management page, but the manual
         # import path it fed remains available at the service layer.

@@ -20,6 +20,47 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
         return false
         #endif
     }
+
+    /// Human-readable ADI backend behind this mode, shown wherever the
+    /// user picks or reviews anisette so the active backend is never a guess.
+    var adiBackendName: String {
+        switch self {
+        case .remote: return "遠端伺服器 ADI"
+        case .onDevice: return "Android ADI（本機）"
+        }
+    }
+    var adiBackendDetail: String {
+        switch self {
+        case .remote: return "由所選 Anisette 伺服器產生"
+        case .onDevice: return "裝置內以 Unicorn 模擬 Android ADI 產生"
+        }
+    }
+}
+
+/// One row of the ADI backend picker. Only Android (on-device) and the
+/// remote servers exist today; macOS/Windows backends are listed as
+/// unavailable instead of pretending to be selectable.
+struct EiliADIBackendOption: Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+    /// Mode this option selects; nil when the backend is not implemented.
+    let mode: EiliAnisetteMode?
+    var isAvailable: Bool { mode != nil }
+
+    static var all: [EiliADIBackendOption] {
+        [
+            .init(id: "android", name: EiliAnisetteMode.onDevice.adiBackendName,
+                  detail: EiliAnisetteMode.localBuildAvailable
+                      ? EiliAnisetteMode.onDevice.adiBackendDetail
+                      : "此版本未包含本機引擎，不能選",
+                  mode: EiliAnisetteMode.localBuildAvailable ? .onDevice : nil),
+            .init(id: "macos", name: "macOS ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "windows", name: "Windows ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
+                  detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
+        ]
+    }
 }
 
 

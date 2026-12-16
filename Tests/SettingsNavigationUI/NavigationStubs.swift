@@ -44,7 +44,32 @@ enum IPAParser {
     func installImportedIPA(at url: URL) async { /* Deliberately inert. */ }
 }
 
-enum EiliAnisetteMode: String { case remote, onDevice; static let preferenceKey = "anisette.mode"; static let localBuildAvailable = true }
+enum EiliAnisetteMode: String {
+    case remote, onDevice
+    static let preferenceKey = "anisette.mode"
+    static let localBuildAvailable = true
+    var adiBackendName: String { self == .onDevice ? "Android ADI（本機）" : "遠端伺服器 ADI" }
+    var adiBackendDetail: String {
+        self == .onDevice ? "裝置內以 Unicorn 模擬 Android ADI 產生" : "由所選 Anisette 伺服器產生"
+    }
+}
+struct EiliADIBackendOption: Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+    let mode: EiliAnisetteMode?
+    var isAvailable: Bool { mode != nil }
+    static var all: [EiliADIBackendOption] {
+        [
+            .init(id: "android", name: EiliAnisetteMode.onDevice.adiBackendName,
+                  detail: EiliAnisetteMode.onDevice.adiBackendDetail, mode: .onDevice),
+            .init(id: "macos", name: "macOS ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "windows", name: "Windows ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
+                  detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
+        ]
+    }
+}
 enum EiliLoginMethod: String { case sideSign, rust; static let preferenceKey = "login.method" }
 enum EiliAnisetteLibraryStatus { case engineUnavailable, missing, invalid, present, incompatible(String) }
 enum EiliAnisetteError: LocalizedError { case unavailable; var errorDescription: String? { "Unavailable" } }

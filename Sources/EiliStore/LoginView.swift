@@ -79,6 +79,14 @@ struct LoginView: View {
             }
 
             Section(footer: Text("VPN 外置：請確保外部 VPN 已連接（10.7.0.1 可達）")) {
+                HStack {
+                    Text("目前 ADI 後端")
+                    Spacer()
+                    Text((EiliAnisetteMode(rawValue: anisetteModeRawValue) ?? .remote).adiBackendName)
+                        .foregroundColor(.gray)
+                        .font(.caption)
+                }
+                .accessibilityIdentifier("login-current-adi-backend")
                 // Mirrors SideStore: in On-Device Anisette mode the remote
                 // server selection is not used, so the row is hidden.
                 if !isOnDeviceMode {
@@ -341,6 +349,14 @@ struct AccountView: View {
                     Text("檢查登入狀態")
                 }
                 .disabled(isChecking)
+                HStack {
+                    Text("登入所用 ADI 後端")
+                    Spacer()
+                    Text(EiliAnisetteMode.savedSessionMode.adiBackendName)
+                        .foregroundColor(.secondary)
+                        .font(.caption)
+                }
+                .accessibilityIdentifier("account-adi-backend")
                 HStack {
                     Text("Session 寫入時間")
                     Spacer()

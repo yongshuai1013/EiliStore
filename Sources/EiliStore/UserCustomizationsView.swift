@@ -18,6 +18,10 @@ struct UserCustomizationsView: View {
         )
     }
 
+    private var selectedMode: EiliAnisetteMode {
+        EiliAnisetteMode(rawValue: anisetteModeRawValue) ?? .remote
+    }
+
     private var resultPresented: Binding<Bool> {
         Binding(get: { resultMessage != nil }, set: { if !$0 { resultMessage = nil } })
     }
@@ -45,6 +49,43 @@ struct UserCustomizationsView: View {
                     Text("此版本未包含本機 Anisette 引擎，只能使用遠端模式。")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                }
+
+                HStack {
+                    Label("目前 ADI 後端", systemImage: "cpu")
+                    Spacer()
+                    Text(selectedMode.adiBackendName)
+                        .foregroundColor(.secondary)
+                }
+                .accessibilityIdentifier("anisette-current-backend")
+
+                ForEach(EiliADIBackendOption.all) { option in
+                    Button {
+                        if let mode = option.mode {
+                            anisetteModeRawValue = mode.rawValue
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.name)
+                                    .foregroundColor(option.isAvailable ? .primary : .secondary)
+                                Text(option.detail)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if option.mode == selectedMode {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(.accentColor)
+                            } else if !option.isAvailable {
+                                Text("未通")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(!option.isAvailable || isResetting)
+                    .accessibilityIdentifier("anisette-backend-\(option.id)")
                 }
 
                 NavigationLink(destination: AnisetteClientConfigurationView()) {
