@@ -10,6 +10,15 @@ func expiryColor(days: Int) -> Color {
         }
 }
 
+
+// Feather 形狀借版面自寫：深色乾淨底＋單一 accent，狀態色只用於到期判定。
+enum EiliTheme {
+    static let accent = Color(red: 0.42, green: 0.47, blue: 1.00)
+    static let background = Color(red: 0.04, green: 0.04, blue: 0.06)
+    static let card = Color(red: 0.11, green: 0.11, blue: 0.14)
+    static let cardStroke = Color.white.opacity(0.07)
+}
+
 @main
 struct EiliStoreApp: App {
     // Keep failure closed for the entire UI lifetime; factories also call the
@@ -17,6 +26,18 @@ struct EiliStoreApp: App {
     private let rustLoggingConfigured: Bool
 
     init() {
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1)
+        UITabBar.appearance().standardAppearance = tab
+        if #available(iOS 15.0, *) { UITabBar.appearance().scrollEdgeAppearance = tab }
+        let nav = UINavigationBarAppearance()
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1)
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
         do {
             try RustLoggingPrivacy.ensureConfigured()
             rustLoggingConfigured = true
@@ -41,12 +62,12 @@ struct MainTabView: View {
         TabView {
             MyAppsView()
                 .tabItem {
-                    Label("主頁", systemImage: "house.fill")
+                    Label("我的 App", systemImage: "square.grid.2x2.fill")
                 }
             
             SourcesView()
                 .tabItem {
-                    Label("軟體源", systemImage: "link")
+                    Label("軟體源", systemImage: "tray.full.fill")
                 }
             
             SignInstallView()
@@ -59,7 +80,8 @@ struct MainTabView: View {
                     Label("設定", systemImage: "gearshape.fill")
                 }
         }
-        .accentColor(.teal)
+        .accentColor(EiliTheme.accent)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -82,7 +104,6 @@ struct MyAppsView: View {
     @State private var showRefreshToast = false
     @State private var refreshToastGeneration = UUID()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var foregroundAutoCheckTask: Task<Void, Never>?
 
     private enum HomeSheet: String, Identifiable {
         case appIDSelection
@@ -104,7 +125,7 @@ struct MyAppsView: View {
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.teal.opacity(0.12))
+                        .background(EiliTheme.accent.opacity(0.12))
                         .cornerRadius(16)
                     
                     // 已安裝標題行
@@ -127,7 +148,7 @@ struct MyAppsView: View {
                             }
                         }
                         .font(.caption)
-                        .foregroundColor(.teal)
+                        .foregroundColor(EiliTheme.accent)
                         .disabled(manager.isRefreshing)
                     }
                     
@@ -181,7 +202,7 @@ struct MyAppsView: View {
                                     }
                                 }
                                 .font(.caption)
-                                .foregroundColor(.teal)
+                                .foregroundColor(EiliTheme.accent)
                                 .disabled(manager.isRefreshingExternal || manager.isRefreshing)
                             }
                         }
@@ -203,11 +224,11 @@ struct MyAppsView: View {
                                         .cornerRadius(12)
                                 } else {
                                     RoundedRectangle(cornerRadius: 12)
-                                        .fill(Color.teal.opacity(0.18))
+                                        .fill(EiliTheme.accent.opacity(0.18))
                                         .frame(width: 52, height: 52)
                                         .overlay(
                                             Image(systemName: "app.fill")
-                                                .foregroundColor(.teal)
+                                                .foregroundColor(EiliTheme.accent)
                                         )
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
@@ -217,11 +238,11 @@ struct MyAppsView: View {
                                         .lineLimit(1)
                                     Text(bid)
                                         .font(.caption)
-                                        .foregroundColor(.teal.opacity(0.6))
+                                        .foregroundColor(EiliTheme.accent.opacity(0.6))
                                         .lineLimit(1)
                                     Text("外部")
                                         .font(.caption)
-                                        .foregroundColor(.teal.opacity(0.75))
+                                        .foregroundColor(EiliTheme.accent.opacity(0.75))
                                 }
                                 Spacer()
                                 // 到期天數（跟已安裝一樣）
@@ -264,7 +285,7 @@ struct MyAppsView: View {
                                 }
                             }
                             .padding()
-                            .background(Color.teal.opacity(0.08))
+                            .background(EiliTheme.card)
                             .cornerRadius(20)
                             .appCardContextMenu(
                                 info: AppCardInfo(
@@ -303,7 +324,7 @@ struct MyAppsView: View {
                             showAppIDsSheet = true
                         }
                         .font(.subheadline)
-                        .foregroundColor(.teal)
+                        .foregroundColor(EiliTheme.accent)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
@@ -313,7 +334,8 @@ struct MyAppsView: View {
                 }
                 .padding()
             }
-            .navigationTitle("My Apps")
+            .navigationTitle("我的 App")
+            .background(EiliTheme.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
                 KeepAlive.shared.start()
@@ -352,7 +374,7 @@ struct MyAppsView: View {
                                 .scaleEffect(0.8)
                         } else {
                             Image(systemName: "plus")
-                                .foregroundColor(.teal)
+                                .foregroundColor(EiliTheme.accent)
                         }
                     }
                     .disabled(isImportingExternalIcon)
@@ -437,19 +459,10 @@ struct MyAppsView: View {
             .onChange(of: scenePhase) { phase in
                 // 回到前景時比照啟動重跑一次檢查與同步，免得資料停在舊狀態、要重開 App 才更新。
                 // 同樣延後 2 秒，先讓畫面穩下來再跑。
-                guard phase == .active else {
-                    foregroundAutoCheckTask?.cancel()
-                    foregroundAutoCheckTask = nil
-                    return
-                }
-                foregroundAutoCheckTask?.cancel()
-                foregroundAutoCheckTask = Task {
-                    do {
-                        try await Task.sleep(nanoseconds: 2_000_000_000)
-                    } catch {
-                        return
-                    }
-                    guard scenePhase == .active else { return }
+                guard phase == .active else { return }
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    manager.refreshAppIDsRemaining()
                     await manager.checkAndAutoRefresh()
                 }
             }
@@ -465,7 +478,7 @@ struct MyAppsView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Capsule().fill(manager.isRefreshError ? Color.red : Color.teal))
+                    .background(Capsule().fill(manager.isRefreshError ? Color.red : EiliTheme.accent))
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 14)
@@ -628,7 +641,7 @@ private struct ExternalIconTargetPicker: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "app.fill")
-                                        .foregroundColor(.teal)
+                                        .foregroundColor(EiliTheme.accent)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(externalNames[bundleId] ?? bundleId)
                                             .font(.headline)
@@ -695,11 +708,11 @@ struct AppRowView: View {
                     .cornerRadius(12)
             } else {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.teal.opacity(0.18))
+                    .fill(EiliTheme.accent.opacity(0.18))
                     .frame(width: 52, height: 52)
                     .overlay(
                         Image(systemName: "app.fill")
-                            .foregroundColor(.teal)
+                            .foregroundColor(EiliTheme.accent)
                     )
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -708,7 +721,7 @@ struct AppRowView: View {
                     .bold()
                 Text(app.bundleId)
                     .font(.caption)
-                    .foregroundColor(.teal.opacity(0.75))
+                    .foregroundColor(EiliTheme.accent.opacity(0.75))
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
@@ -756,7 +769,7 @@ struct AppRowView: View {
             }
         }
         .padding()
-        .background(Color.teal.opacity(0.08))
+        .background(EiliTheme.card)
         .cornerRadius(20)
         .appCardContextMenu(
             info: AppCardInfo(
