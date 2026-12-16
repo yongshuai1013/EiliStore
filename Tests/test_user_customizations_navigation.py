@@ -94,8 +94,8 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         for name in ["Android ADI（本機）", "macOS ADI", "Windows ADI", "遠端伺服器 ADI"]:
             self.assertIn(name, service)
         # macOS/Windows are listed honestly as not implemented, never selectable.
-        self.assertIn('"macOS ADI", detail: "未通：尚未實作，不能選", mode: nil', service)
-        self.assertIn('"Windows ADI", detail: "未通：尚未實作，不能選", mode: nil', service)
+        self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .macOS : nil', service)
+        self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil', service)
         login = (SOURCES / "LoginView.swift").read_text()
         self.assertIn('accessibilityIdentifier("login-current-adi-backend")', login)
         self.assertIn('accessibilityIdentifier("account-adi-backend")', login)

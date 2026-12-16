@@ -1,0 +1,6 @@
+[package]
+name = "unicorn-engine"
+version = "2.1.5"
+edition = "2021"
+license = "GPL-2.0-only"
+description = "Minimal unicorn-engine API shim over libunicorn.a (x86 guest, TCI) for adi-macos/adi-windows"

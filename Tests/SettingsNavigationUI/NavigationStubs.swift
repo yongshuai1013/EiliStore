@@ -45,10 +45,17 @@ enum IPAParser {
 }
 
 enum EiliAnisetteMode: String {
-    case remote, onDevice
+    case remote, onDevice, macOS, windows
     static let preferenceKey = "anisette.mode"
     static let localBuildAvailable = true
-    var adiBackendName: String { self == .onDevice ? "Android ADI（本機）" : "遠端伺服器 ADI" }
+    var adiBackendName: String {
+        switch self {
+        case .remote: return "遠端伺服器 ADI"
+        case .onDevice: return "Android ADI（本機）"
+        case .macOS: return "macOS ADI（本機）"
+        case .windows: return "Windows ADI（本機）"
+        }
+    }
     var adiBackendDetail: String {
         self == .onDevice ? "裝置內以 Unicorn 模擬 Android ADI 產生" : "由所選 Anisette 伺服器產生"
     }
@@ -63,8 +70,10 @@ struct EiliADIBackendOption: Identifiable {
         [
             .init(id: "android", name: EiliAnisetteMode.onDevice.adiBackendName,
                   detail: EiliAnisetteMode.onDevice.adiBackendDetail, mode: .onDevice),
-            .init(id: "macos", name: "macOS ADI", detail: "未通：尚未實作，不能選", mode: nil),
-            .init(id: "windows", name: "Windows ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "macos", name: EiliAnisetteMode.macOS.adiBackendName,
+                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI 二進制）", mode: .macOS),
+            .init(id: "windows", name: EiliAnisetteMode.windows.adiBackendName,
+                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI 二進制）", mode: .windows),
             .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
                   detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
         ]
@@ -82,6 +91,7 @@ final class EiliAnisetteService {
     func importLibraries(_ urls: [URL]) async throws -> EiliAnisetteLibraryStatus { .missing }
     func downloadLibraries() async throws -> EiliAnisetteLibraryStatus { .missing }
     func resetLocal() async throws {}
+    func importX86Binary(mode: EiliAnisetteMode, from url: URL) async throws {}
 }
 final class PaxAuthService {
     static let shared = PaxAuthService()

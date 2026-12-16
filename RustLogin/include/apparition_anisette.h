@@ -119,6 +119,12 @@ int32_t apparition_dev_op(const char *op, const char *params_json,
 /// to (it survives a crash, so the app can show it on next launch).
 void apparition_set_diagnostic_log(const char *path);
 
+/// macOS/Windows ADI backend (x86_64 guest on TCI Unicorn): JSON request
+/// {backend,binaryPath,statePath,identifier} -> JSON headers or {"error":...}.
+/// Caller frees with eili_adi_x86_free.
+char *eili_adi_x86_headers(const char *request_json);
+void eili_adi_x86_free(char *ptr);
+
 #ifdef __cplusplus
 }
 #endif

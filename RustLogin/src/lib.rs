@@ -31,6 +31,7 @@ macro_rules! report {
 }
 
 pub(crate) mod adi;
+pub(crate) mod adi_x86;
 pub(crate) mod elf;
 pub(crate) mod login;
 pub(crate) mod shim;

@@ -1,0 +1,13 @@
+[package]
+name = "adi-macos"
+version = "0.2.1"
+edition = "2024"
+license = "GPL-2.0-only"
+[dependencies]
+sha2 = "0.11"
+unicorn-engine = { path = "../unicorn-shim" }
+getrandom = "0.4"
+base64 = "0.23"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anisette = { path = "../anisette" }

@@ -36,3 +36,12 @@ Deliberately unchanged behaviour (variables under test — do not "fix"):
   * `shim_property_get` in shim.rs reports every Android system
     property as unset (writes an empty string, returns 0).
   * The ELF loader does not run DT_INIT / DT_INIT_ARRAY initializers.
+
+macOS / Windows ADI backends (vendor-adi/)
+==========================================
+Crates anisette, adi-macos and adi-windows are vendored from
+anisette-server-rs (https://github.com/fdkevin0/anisette-server-rs),
+GPL-2.0-only (see vendor-adi/LICENSE-anisette-server-rs). The
+unicorn-engine shim in vendor-adi/unicorn-shim is original code under
+the same licence. Apple ADI binaries are never bundled; the user
+imports them and the vendored crates verify pinned SHA-256 digests.

@@ -10,6 +10,7 @@ struct UserCustomizationsView: View {
     @State private var showingResetConfirmation = false
     @State private var isResetting = false
     @State private var resultMessage: String?
+    @State private var importingMode: EiliAnisetteMode?
 
     private var onDeviceBinding: Binding<Bool> {
         Binding(
@@ -88,6 +89,15 @@ struct UserCustomizationsView: View {
                     .accessibilityIdentifier("anisette-backend-\(option.id)")
                 }
 
+                ForEach([EiliAnisetteMode.macOS, .windows], id: \.rawValue) { mode in
+                    Button {
+                        importingMode = mode
+                    } label: {
+                        Label("匯入 \(mode.adiBackendName) 二進制", systemImage: "arrow.down.doc")
+                    }
+                    .accessibilityIdentifier("anisette-import-\(mode.rawValue)")
+                }
+
                 NavigationLink(destination: AnisetteClientConfigurationView()) {
                     Label("Anisette Client Configuration", systemImage: "slider.horizontal.3")
                 }
@@ -157,6 +167,26 @@ struct UserCustomizationsView: View {
             Button("好") { resultMessage = nil }
         } message: {
             Text(resultMessage ?? "")
+        }
+        .fileImporter(isPresented: Binding(get: { importingMode != nil },
+                                           set: { if !$0 { importingMode = nil } }),
+                      allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            guard let mode = importingMode else { return }
+            importingMode = nil
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Task {
+                    do {
+                        try await EiliAnisetteService.shared.importX86Binary(mode: mode, from: url)
+                        resultMessage = "\(mode.adiBackendName) 二進制已匯入，登入時驗證 SHA-256。"
+                    } catch {
+                        resultMessage = "匯入失敗：\(error.localizedDescription)"
+                    }
+                }
+            case .failure(let error):
+                resultMessage = "匯入失敗：\(error.localizedDescription)"
+            }
         }
         .navigationTitle("用戶自定義")
         .navigationBarTitleDisplayMode(.inline)

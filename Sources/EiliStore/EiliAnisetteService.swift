@@ -3,7 +3,7 @@ import SideSign
 
 /// Remote remains the default. Local mode never silently sends data to a remote provider.
 enum EiliAnisetteMode: String, CaseIterable, Identifiable {
-    case remote, onDevice
+    case remote, onDevice, macOS, windows
     var id: String { rawValue }
     static let preferenceKey = "eilistore.anisette.mode"
     static let sessionKey = "eilistore.auth.anisette.mode"
@@ -27,12 +27,16 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
         switch self {
         case .remote: return "遠端伺服器 ADI"
         case .onDevice: return "Android ADI（本機）"
+        case .macOS: return "macOS ADI（本機）"
+        case .windows: return "Windows ADI（本機）"
         }
     }
     var adiBackendDetail: String {
         switch self {
         case .remote: return "由所選 Anisette 伺服器產生"
         case .onDevice: return "裝置內以 Unicorn 模擬 Android ADI 產生"
+        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI 二進制）"
+        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI 二進制）"
         }
     }
 }
@@ -55,8 +59,16 @@ struct EiliADIBackendOption: Identifiable {
                       ? EiliAnisetteMode.onDevice.adiBackendDetail
                       : "此版本未包含本機引擎，不能選",
                   mode: EiliAnisetteMode.localBuildAvailable ? .onDevice : nil),
-            .init(id: "macos", name: "macOS ADI", detail: "未通：尚未實作，不能選", mode: nil),
-            .init(id: "windows", name: "Windows ADI", detail: "未通：尚未實作，不能選", mode: nil),
+            .init(id: "macos", name: EiliAnisetteMode.macOS.adiBackendName,
+                  detail: EiliAnisetteMode.localBuildAvailable
+                      ? EiliAnisetteMode.macOS.adiBackendDetail
+                      : "此版本未包含本機引擎，不能選",
+                  mode: EiliAnisetteMode.localBuildAvailable ? .macOS : nil),
+            .init(id: "windows", name: EiliAnisetteMode.windows.adiBackendName,
+                  detail: EiliAnisetteMode.localBuildAvailable
+                      ? EiliAnisetteMode.windows.adiBackendDetail
+                      : "此版本未包含本機引擎，不能選",
+                  mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil),
             .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
                   detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
         ]
@@ -266,6 +278,8 @@ actor EiliAnisetteService {
             return configuration.applying(to: data)
         case .onDevice:
             return try await fetchLocal(configuration: configuration, diagnosticAttempt: diagnosticAttempt)
+        case .macOS, .windows:
+            return try await fetchX86(mode: mode, configuration: configuration, diagnosticAttempt: diagnosticAttempt)
         }
     }
 
@@ -325,6 +339,97 @@ actor EiliAnisetteService {
         #else
         throw EiliAnisetteError.localBuildRequired
         #endif
+    }
+
+    /// macOS / Windows backend: x86_64 ADI guest on TCI Unicorn via the
+    /// Rust bridge (vendored anisette-server-rs crates). The ADI binary is
+    /// user-imported and SHA-256-pinned in Rust; missing binary is an
+    /// honest error, never a silent remote fallback.
+    private func fetchX86(mode: EiliAnisetteMode, configuration: EiliAnisetteClientConfiguration,
+                          diagnosticAttempt: UUID?) async throws -> SideSign.AnisetteData {
+        #if EILI_ON_DEVICE_ANISETTE
+        EiliLoginDiagnostics.record(.localPreflightStarted, for: diagnosticAttempt)
+        let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
+        let binary = dir.appendingPathComponent("adi-binary")
+        guard FileManager.default.fileExists(atPath: binary.path) else {
+            throw EiliAnisetteError.incompatibleLibraries(
+                "\(mode.adiBackendName) 尚未匯入 ADI 二進制；請到設定 > 用戶自定義匯入後再登入。")
+        }
+        let idKey = "eilistore.anisette.x86.\(mode.rawValue).identifier"
+        let identifier: UUID
+        if let stored = KeychainHelper.loadString(forKey: idKey), let uuid = UUID(uuidString: stored) {
+            identifier = uuid
+        } else {
+            identifier = UUID()
+            guard KeychainHelper.saveString(identifier.uuidString, forKey: idKey) else {
+                throw EiliAnisetteError.storageFailed
+            }
+        }
+        let request: [String: String] = [
+            "backend": mode.rawValue,
+            "binaryPath": binary.path,
+            "statePath": dir.appendingPathComponent("state.bin").path,
+            "identifier": identifier.uuidString,
+        ]
+        let requestJSON = String(data: try JSONSerialization.data(withJSONObject: request), encoding: .utf8)!
+        EiliLoginDiagnostics.record(.localRequestStarted, for: diagnosticAttempt)
+        let responseJSON: String = try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let raw = eili_adi_x86_headers(requestJSON) else {
+                    continuation.resume(throwing: EiliAnisetteError.invalidHeaders)
+                    return
+                }
+                defer { eili_adi_x86_free(raw) }
+                continuation.resume(returning: String(cString: raw))
+            }
+        }
+        EiliLoginDiagnostics.record(.localRequestReturned, for: diagnosticAttempt)
+        guard let object = try JSONSerialization.jsonObject(with: Data(responseJSON.utf8)) as? [String: Any] else {
+            throw EiliAnisetteError.invalidHeaders
+        }
+        if let error = object["error"] as? String {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 失敗：\(error)")
+        }
+        func field(_ key: String) throws -> String {
+            guard let value = object[key] as? String, !value.isEmpty else {
+                throw EiliAnisetteError.invalidHeaders
+            }
+            return value
+        }
+        let data = SideSign.AnisetteData(
+            machineID: try field("machineID"), oneTimePassword: try field("oneTimePassword"),
+            localUserID: try field("localUserID"), routingInfo: try field("routingInfo"),
+            deviceID: try field("deviceID"), serialNumber: try field("serialNumber"),
+            clientInfo: try field("clientInfo"), userAgent: try field("userAgent"),
+            clientTime: try field("clientTime"),
+            locale: Locale.current.identifier, timeZone: TimeZone.current.identifier)
+        try Task.checkCancellation()
+        return configuration.applying(to: data)
+        #else
+        throw EiliAnisetteError.localBuildRequired
+        #endif
+    }
+
+    /// Import the user-supplied ADI binary for a macOS/Windows backend.
+    /// Format/SHA validation happens in Rust at first use; here we only
+    /// require a plausible size and store it under the backend directory.
+    func importX86Binary(mode: EiliAnisetteMode, from url: URL) async throws {
+        await acquire()
+        defer { release() }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        guard data.count > 64 * 1024, data.count <= 32 * 1024 * 1024 else {
+            throw EiliAnisetteError.invalidLibraries
+        }
+        let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: dir.appendingPathComponent("adi-binary"), options: .atomic)
+    }
+
+    func x86BinaryPresent(mode: EiliAnisetteMode) -> Bool {
+        FileManager.default.fileExists(
+            atPath: root.appendingPathComponent("X86/\(mode.rawValue)/adi-binary").path)
     }
 
     static func convertHeaders(_ headers: [String: String]) throws -> SideSign.AnisetteData {
