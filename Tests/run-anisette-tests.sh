@@ -22,5 +22,6 @@ swiftc -swift-version 6 -strict-concurrency=complete -parse-as-library -D EILI_O
   Tests/Fixtures/FakeADIRuntimeLibraryDownloader.swift \
   Sources/EiliStore/EiliAnisetteClientConfiguration.swift Sources/EiliStore/EiliAnisetteConfigurationAdapter.swift \
   Sources/EiliStore/EiliAnisetteService.swift Tests/EiliAnisetteServiceTests.swift Tests/Fixtures/ELFLibraryFixtures.swift \
+  Tests/Fixtures/FakeAdiX86Bridge.swift \
   "$build/SideSign.o" "$build/AnisetteKit.o" -o "$build/anisette-tests-local"
 HOME="$isolated_home" "$build/anisette-tests-local"
