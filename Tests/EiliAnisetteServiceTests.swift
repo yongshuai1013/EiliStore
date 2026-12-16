@@ -52,7 +52,7 @@ enum KeychainHelper {
         await manager.reset()
         UserDefaults.standard.removeObject(forKey: EiliAnisetteMode.preferenceKey)
         UserDefaults.standard.removeObject(forKey: EiliAnisetteMode.sessionKey)
-        check(EiliAnisetteMode.allCases == [.remote, .onDevice], "mode cases must include remote and on-device")
+        check(EiliAnisetteMode.allCases == [.remote, .onDevice, .macOS, .windows], "mode cases must include remote, on-device, macOS and windows")
         #if EILI_ON_DEVICE_ANISETTE
         check(EiliAnisetteMode.localBuildAvailable, "local build flag should report local availability")
         #else
