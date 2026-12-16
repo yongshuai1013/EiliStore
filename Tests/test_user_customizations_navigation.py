@@ -52,7 +52,7 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertNotIn("NavigationStack {", page)  # iOS 15 remains supported.
         self.assertIn("NavigationLink(destination: AnisetteClientConfigurationView())", page)
         self.assertIn("NavigationLink(destination: SideSignClientConfigurationView())", page)
-        self.assertNotIn(".fileImporter(", page)
+        self.assertIn(".fileImporter(", page)  # x86 ADI binary import
         self.assertNotIn("AnisetteModeSection", page)
         self.assertNotIn("AnisettePresentationModel", page)
 
@@ -176,7 +176,7 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertIn("if !explicitRoutingOverride, let routingInfo", service)
         self.assertIn('requestHeaders["X-Apple-I-MD-RINFO"] = routingInfo', service)
         self.assertIn("configuration = try configuration.validated()", service)
-        self.assertEqual(service.count("configuration.applying(to: data)"), 2)
+        self.assertEqual(service.count("configuration.applying(to: data)"), 3)
         # The on-device path is the ODATest-verified SideSign manager call;
         # the retired vendored AnisetteClient path must not reappear.
         self.assertIn("mode: .remoteODA(sourceURL: odaConfig.sourceURL, fallbackURL: odaConfig.fallbackURL ?? odaConfig.sourceURL)", service)
