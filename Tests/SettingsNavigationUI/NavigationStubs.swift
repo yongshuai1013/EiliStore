@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // Deliberately inert destination stubs: navigation coverage does not execute native services.
 struct MyAppsView: View {
@@ -138,9 +137,3 @@ struct RustLoginSettingsView: View { var body: some View { Text("Rust Login Sett
 
 struct AnisetteDeviceProfileView: View { var body: some View { Text("Device Profile") } }
 
-struct DocumentPicker: View {
-    var onPick: (URL) -> Void
-    var onCancel: () -> Void
-    var allowedContentTypes: [UTType] = [.data]
-    var body: some View { Text("Document Picker") }
-}
