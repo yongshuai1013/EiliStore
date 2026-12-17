@@ -103,7 +103,7 @@ struct UserCustomizationsView: View {
                 .accessibilityIdentifier("anisette-current-backend")
 
                 NavigationLink(destination: ADISourceView()) {
-                    Label("ADI 來源（macOS／Windows）", systemImage: "arrow.down.doc")
+                    Label("ADI 來源", systemImage: "arrow.down.doc")
                 }
                 .accessibilityIdentifier("customizations-adi-source")
 
@@ -112,10 +112,6 @@ struct UserCustomizationsView: View {
                 }
                 .accessibilityIdentifier("customizations-anisette-client-config")
 
-                NavigationLink(destination: ODALibraryView()) {
-                    Label("On-Device Library Source", systemImage: "arrow.down.doc")
-                }
-                .accessibilityIdentifier("customizations-oda-library")
 
                 Button(role: .destructive) {
                     showingResetConfirmation = true
@@ -196,3 +192,4 @@ struct UserCustomizationsView: View {
         }
     }
 }
+

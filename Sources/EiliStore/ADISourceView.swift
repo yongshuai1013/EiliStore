@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// macOS / Windows ADI source, shaped like the Android on-device
-/// library source page (ODALibraryView): a preset source URL field,
+/// The one ADI source page for all three backends (Android /
+/// macOS / Windows): a preset source URL field,
 /// save, then an explicit re-download. The preset is adi.json in our
 /// own GitHub repo; leaving the field empty uses it. Saving a URL
 /// never replaces already-downloaded ADI by itself.
@@ -18,7 +18,7 @@ struct ADISourceView: View {
     var body: some View {
         Form {
             Section(header: Text("LIBRARY SOURCE"),
-                    footer: Text("來源留空時使用預設位址（\(EiliADISourceConfiguration.defaultSourceURLString)）。只改網址不會更換已下載的 ADI：改完請按下方重新下載。Windows 需下載 iTunes 安裝包抽取，較久。")) {
+                    footer: Text("來源留空時使用預設位址（\(EiliADISourceConfiguration.defaultSourceURLString)）。只改網址不會更換已下載的 ADI：改完請按下方重新下載。三顆後端都在同一份 adi.json；Windows 需下載 iTunes 安裝包抽取，較久。Android 函式庫更換後請 Reset adi.pb 再登入。")) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("來源網址").font(.subheadline)
                     TextField(EiliADISourceConfiguration.defaultSourceURLString, text: $sourceURL)
@@ -40,7 +40,7 @@ struct ADISourceView: View {
                         if isRefreshing {
                             ProgressView()
                         }
-                        Text("從來源重新下載 ADI（macOS／Windows）")
+                        Text("從來源重新下載 ADI（Android／macOS／Windows）")
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -74,7 +74,7 @@ struct ADISourceView: View {
         guard !isRefreshing else { return }
         saveSource()
         isRefreshing = true
-        message = "從來源獲取 ADI 中（Windows 需下載 iTunes 安裝包抽取，較久）…"
+        message = "從來源獲取 ADI 中（Android／macOS／Windows；Windows 需下載 iTunes 安裝包抽取，較久）…"
         Task {
             do {
                 let installed = try await EiliAnisetteService.shared.fetchADIJSONFromSource()
@@ -86,3 +86,4 @@ struct ADISourceView: View {
         }
     }
 }
+

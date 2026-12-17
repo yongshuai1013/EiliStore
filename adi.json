@@ -1,6 +1,10 @@
 {
   "version": 1,
   "backends": {
+    "android": {
+      "catalog_url": "https://servers.sidestore.io/servers.json",
+      "fallback_url": "https://zzz.haus/oda.json"
+    },
     "macos": {
       "url": "https://sharebin.eu/files/CoreADI.x86_64",
       "sha256": "4b6b320f08edcf5d65ed1141399b76a8d9323fee2045c577c5d2f30f35a5dae1",

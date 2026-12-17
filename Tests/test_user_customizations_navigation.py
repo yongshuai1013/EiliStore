@@ -113,6 +113,12 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertNotIn("匯入 ADI JSON", page)
         self.assertIn("NavigationLink(destination: ADISourceView())", page)
         self.assertIn('accessibilityIdentifier("customizations-adi-source")', page)
+        # One source only: the old Android library source row is gone,
+        # all three backends come from the single adi.json.
+        self.assertNotIn("ODALibraryView", page)
+        self.assertNotIn("On-Device Library Source", page)
+        self.assertNotIn("customizations-oda-library", page)
+        self.assertFalse((SOURCES / "ODALibraryView.swift").exists())
         # Row text must not wrap/squeeze (screenshot: label broke in two).
         self.assertIn(".fixedSize(horizontal: true, vertical: false)", page)
         self.assertNotIn("importX86Binary", page)
@@ -140,7 +146,14 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertIn("installer_url", service)
         self.assertIn("eili_adi_extract_windows", service)
         adi = (SOURCES.parent.parent / "adi.json").read_text()
+        # All three backends live in the one adi.json.
+        self.assertIn('"android"', adi)
+        self.assertIn('"catalog_url"', adi)
+        self.assertIn('"fallback_url"', adi)
         self.assertIn('"macos"', adi)
+        self.assertIn('"windows"', adi)
+        self.assertIn("從來源重新下載 ADI（Android／macOS／Windows）", source)
+        self.assertIn('manifest.backends["android"]', service)
         self.assertIn('"method": "POST"', adi)
         self.assertIn('"installer_url"', adi)
         login = (SOURCES / "LoginView.swift").read_text()
@@ -302,3 +315,4 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

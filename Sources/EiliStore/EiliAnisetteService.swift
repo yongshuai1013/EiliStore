@@ -100,10 +100,10 @@ struct EiliADIBackendOption: Identifiable {
 }
 
 
-/// macOS / Windows ADI source, same shape as the Android library
-/// source below: a preset URL the user can override, empty means
-/// preset. The preset adi.json lives in our own GitHub repo and
-/// only points at Apple's binaries.
+/// The one ADI source for all three backends: a preset URL the
+/// user can override, empty means preset. The preset adi.json
+/// lives in our own GitHub repo and only points at Apple's
+/// binaries / library catalogs; there is no second source page.
 struct EiliADISourceConfiguration: Sendable {
     static let sourceURLKey = "eilistore.anisette.adi.sourceURL"
     static let defaultSourceURLString =
@@ -215,11 +215,15 @@ struct EiliADIJSONManifest: Decodable {
         let installerURL: String?
         let installerSHA256: String?
         let extract: String?
+        let catalogURL: String?
+        let fallbackURL: String?
         enum CodingKeys: String, CodingKey {
             case url, sha256, data, method, extract
             case sizeBytes = "size_bytes"
             case installerURL = "installer_url"
             case installerSHA256 = "installer_sha256"
+            case catalogURL = "catalog_url"
+            case fallbackURL = "fallback_url"
         }
     }
     let version: Int?
@@ -472,16 +476,19 @@ actor EiliAnisetteService {
     }
 
     /// SideStore-shaped ADI acquisition: one JSON file describes where
-    /// each x86 backend's ADI binary comes from, instead of picking raw
-    /// binaries one by one. Shape:
+    /// all three backends' ADI comes from, instead of picking raw
+    /// binaries one by one or keeping a second library source. Shape:
     ///   {"version": 1, "backends": {
+    ///      "android": {"catalog_url": "https://…", "fallback_url": "https://…"},
     ///      "macos":   {"url": "https://…", "sha256": "…"},
     ///      "windows": {"data": "<base64>"}}}
-    /// `url` entries are downloaded over HTTPS only (POST when the
-    /// entry says so) and verified against `sha256`/`size_bytes`;
-    /// `installer_url` entries extract from Apple's installer;
-    /// `data` entries carry the binary inline. Apple ADI binaries are
-    /// not bundled: the default JSON is fetched from our GitHub repo
+    /// The android entry installs the runtime libraries through the
+    /// same SideSign remote-ODA path the login uses; `url` entries
+    /// are downloaded over HTTPS only (POST when the entry says so)
+    /// and verified against `sha256`/`size_bytes`; `installer_url`
+    /// entries extract from Apple's installer; `data` entries carry
+    /// the binary inline. Apple ADI binaries are not bundled: the
+    /// default JSON is fetched from our GitHub repo
     /// (fetchADIJSONFromSource).
     /// Returns the
     /// backends actually installed; a JSON with neither backend, a bad
@@ -490,8 +497,9 @@ actor EiliAnisetteService {
     /// reported as done.
     /// Default ADI source: adi.json in our own GitHub repo, fetched
     /// like SideStore fetches its server list JSON. The JSON only
-    /// points at Apple's binaries (macOS sharebin POST, Windows
-    /// iTunes installer); nothing Apple-owned is bundled or mirrored.
+    /// points at Apple's binaries / catalogs (Android ODA catalog,
+    /// macOS sharebin POST, Windows iTunes installer); nothing
+    /// Apple-owned is bundled or mirrored.
     func fetchADIJSONFromSource() async throws -> [EiliAnisetteMode] {
         guard let url = Self.httpsURL(EiliADISourceConfiguration.selectedSourceURLString) else {
             throw EiliAnisetteError.incompatibleLibraries("ADI 來源必須是沒有帳號密碼的 HTTPS 網址。")
@@ -517,9 +525,34 @@ actor EiliAnisetteService {
             manifest = try JSONDecoder().decode(EiliADIJSONManifest.self, from: data)
         } catch {
             throw EiliAnisetteError.incompatibleLibraries(
-                "ADI JSON 格式不正確：需要 {\"backends\":{\"macos\":{\"url\":\"https://…\",\"sha256\":\"…\"},\"windows\":{…}}}，每顆後端給 url、installer_url 或 base64 data。")
+                "ADI JSON 格式不正確：需要 {\"backends\":{\"android\":{\"catalog_url\":\"https://…\"},\"macos\":{\"url\":\"https://…\",\"sha256\":\"…\"},\"windows\":{…}}}，android 給 catalog_url，x86 後端給 url、installer_url 或 base64 data。")
         }
         var installed: [EiliAnisetteMode] = []
+        if let android = manifest.backends["android"] {
+            guard let catalog = (android.catalogURL ?? android.url).flatMap(Self.httpsURL) else {
+                throw EiliAnisetteError.incompatibleLibraries("Android ADI 需要 https catalog_url，未匯入。")
+            }
+            let fallback = android.fallbackURL.flatMap(Self.httpsURL)
+            if android.fallbackURL != nil, fallback == nil {
+                throw EiliAnisetteError.incompatibleLibraries("Android ADI 的 fallback_url 必須是 https，未匯入。")
+            }
+            #if EILI_ON_DEVICE_ANISETTE
+            try await SideSign.AnisetteDataManager.shared.setupFromRemote(
+                serverSourceURL: catalog, fallbackODAURL: fallback, force: true)
+            // Keep the login-time acquisition on the same single
+            // source the user just downloaded from.
+            let defaults = UserDefaults.standard
+            defaults.set(catalog.absoluteString, forKey: EiliODASourceConfiguration.sourceURLKey)
+            if let fallback {
+                defaults.set(fallback.absoluteString, forKey: EiliODASourceConfiguration.fallbackURLKey)
+            } else {
+                defaults.removeObject(forKey: EiliODASourceConfiguration.fallbackURLKey)
+            }
+            installed.append(.onDevice)
+            #else
+            throw EiliAnisetteError.localBuildRequired
+            #endif
+        }
         for mode in [EiliAnisetteMode.macOS, .windows] {
             // adi.json keys are lowercase ("macos"); the mode rawValue
             // is "macOS". Looking up by rawValue alone never found mac.
@@ -560,7 +593,7 @@ actor EiliAnisetteService {
             installed.append(mode)
         }
         guard !installed.isEmpty else {
-            throw EiliAnisetteError.incompatibleLibraries("ADI JSON 裡沒有 macos／windows 後端，未匯入任何東西。")
+            throw EiliAnisetteError.incompatibleLibraries("ADI JSON 裡沒有 android／macos／windows 後端，未匯入任何東西。")
         }
         return installed
     }
@@ -826,3 +859,4 @@ actor EiliAnisetteService {
             && KeychainHelper.load(forKey: "paxstore.auth.session") != nil
     }
 }
+
