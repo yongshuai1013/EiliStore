@@ -85,8 +85,13 @@ struct UserCustomizationsView: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Label("目前 ADI 後端", systemImage: "cpu")
-                            .foregroundColor(.primary)
+                        Label {
+                            Text("目前 ADI 後端")
+                                .foregroundColor(.primary)
+                        } icon: {
+                            Image(systemName: "cpu")
+                                .foregroundColor(EiliTheme.accent)
+                        }
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 8)

@@ -121,6 +121,8 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertFalse((SOURCES / "ODALibraryView.swift").exists())
         # Row text must not wrap/squeeze (screenshot: label broke in two).
         self.assertIn(".fixedSize(horizontal: true, vertical: false)", page)
+        # Backend row icon is the same accent blue as the other rows.
+        self.assertIn('Image(systemName: "cpu")\n                                .foregroundColor(EiliTheme.accent)', page)
         self.assertNotIn("importX86Binary", page)
         self.assertIn("struct EiliADIJSONManifest", service)
         source = (SOURCES / "ADISourceView.swift").read_text()
