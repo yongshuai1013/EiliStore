@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "backends": {
+    "macos": {
+      "url": "https://sharebin.eu/files/CoreADI.x86_64",
+      "sha256": "4b6b320f08edcf5d65ed1141399b76a8d9323fee2045c577c5d2f30f35a5dae1",
+      "method": "POST",
+      "size_bytes": 3677696
+    },
+    "windows": {
+      "sha256": "1a75abd4891fab507a6fae3ab112f42a43da0c45b9e0fec7cbef45b946c7dcae",
+      "size_bytes": 1720672,
+      "installer_url": "https://secure-appldnld.apple.com/itunes12/142-28289-20261026-6acff6c8-72eb-4045-84eb-fd35239ac645/iTunes64Setup.exe",
+      "installer_sha256": "221a24203f6182b7dc0e18055b1e9338a0c3c992c7fefe6b3be0460caf29db4d",
+      "extract": "iTunes64.msi > CoreADI.dll"
+    }
+  }
+}

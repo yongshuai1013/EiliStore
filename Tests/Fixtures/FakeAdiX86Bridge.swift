@@ -10,3 +10,7 @@ func eili_adi_x86_headers(_ requestJSON: String) -> UnsafeMutablePointer<CChar>?
 func eili_adi_x86_free(_ ptr: UnsafeMutablePointer<CChar>) {
     free(ptr)
 }
+
+func eili_adi_extract_windows(_ requestJSON: String) -> UnsafeMutablePointer<CChar>? {
+    strdup("{\"error\":\"x86 ADI bridge unavailable in offline tests\"}")
+}

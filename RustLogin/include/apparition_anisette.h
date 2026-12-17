@@ -125,6 +125,11 @@ void apparition_set_diagnostic_log(const char *path);
 char *eili_adi_x86_headers(const char *request_json);
 void eili_adi_x86_free(char *ptr);
 
+/// Extract CoreADI.dll from iTunes64Setup.exe: JSON {installerPath,
+/// outputPath, sha256, sizeBytes} -> {"ok":true} or {"error":...}.
+/// Caller frees with eili_adi_x86_free.
+char *eili_adi_extract_windows(const char *request_json);
+
 #ifdef __cplusplus
 }
 #endif

@@ -36,8 +36,8 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
         switch self {
         case .remote: return "由所選 Anisette 伺服器產生"
         case .onDevice: return "裝置內以 Unicorn 模擬 Android ADI 產生"
-        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI JSON）"
-        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI JSON）"
+        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，從 GitHub 獲取 ADI）"
+        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，從 GitHub 獲取 ADI）"
         }
     }
 }
@@ -170,6 +170,17 @@ struct EiliADIJSONManifest: Decodable {
         let url: String?
         let sha256: String?
         let data: String?
+        let method: String?
+        let sizeBytes: Int?
+        let installerURL: String?
+        let installerSHA256: String?
+        let extract: String?
+        enum CodingKeys: String, CodingKey {
+            case url, sha256, data, method, extract
+            case sizeBytes = "size_bytes"
+            case installerURL = "installer_url"
+            case installerSHA256 = "installer_sha256"
+        }
     }
     let version: Int?
     let backends: [String: Entry]
@@ -426,64 +437,177 @@ actor EiliAnisetteService {
     ///   {"version": 1, "backends": {
     ///      "macos":   {"url": "https://…", "sha256": "…"},
     ///      "windows": {"data": "<base64>"}}}
-    /// `url` entries are downloaded over HTTPS only and verified against
-    /// `sha256` when present; `data` entries carry the binary inline.
-    /// Apple ADI binaries are not bundled with the app, so there is no
-    /// preset: the JSON the user imports is the source. Returns the
+    /// `url` entries are downloaded over HTTPS only (POST when the
+    /// entry says so) and verified against `sha256`/`size_bytes`;
+    /// `installer_url` entries extract from Apple's installer;
+    /// `data` entries carry the binary inline. Apple ADI binaries are
+    /// not bundled: the default JSON is fetched from our GitHub repo
+    /// (fetchADIJSONFromGitHub), a user-imported file also works.
+    /// Returns the
     /// backends actually installed; a JSON with neither backend, a bad
     /// URL, a size outside bounds or a hash mismatch installs nothing
     /// for that backend and throws, never a silent partial success
     /// reported as done.
+    /// Default ADI source: adi.json in our own GitHub repo, fetched
+    /// like SideStore fetches its server list JSON. The JSON only
+    /// points at Apple's binaries (macOS sharebin POST, Windows
+    /// iTunes installer); nothing Apple-owned is bundled or mirrored.
+    static let adiJSONGitHubURL = URL(string: "https://raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json")!
+
+    func fetchADIJSONFromGitHub() async throws -> [EiliAnisetteMode] {
+        let (data, response) = try await URLSession.shared.data(from: Self.adiJSONGitHubURL)
+        guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
+            throw EiliAnisetteError.incompatibleLibraries("從 GitHub 獲取 adi.json 失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
+        }
+        return try await importADIJSON(data: data)
+    }
+
     func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode] {
-        await acquire()
-        defer { release() }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try await importADIJSON(data: Data(contentsOf: url))
+    }
+
+    func importADIJSON(data: Data) async throws -> [EiliAnisetteMode] {
+        await acquire()
+        defer { release() }
         let manifest: EiliADIJSONManifest
         do {
-            manifest = try JSONDecoder().decode(EiliADIJSONManifest.self, from: Data(contentsOf: url))
+            manifest = try JSONDecoder().decode(EiliADIJSONManifest.self, from: data)
         } catch {
             throw EiliAnisetteError.incompatibleLibraries(
-                "ADI JSON 格式不正確：需要 {\"backends\":{\"macos\":{\"url\":\"https://…\",\"sha256\":\"…\"},\"windows\":{…}}}，每顆後端給 url 或 base64 data。")
+                "ADI JSON 格式不正確：需要 {\"backends\":{\"macos\":{\"url\":\"https://…\",\"sha256\":\"…\"},\"windows\":{…}}}，每顆後端給 url、installer_url 或 base64 data。")
         }
         var installed: [EiliAnisetteMode] = []
         for mode in [EiliAnisetteMode.macOS, .windows] {
-            guard let entry = manifest.backends[mode.rawValue] else { continue }
-            let data: Data
+            // adi.json keys are lowercase ("macos"); the mode rawValue
+            // is "macOS". Looking up by rawValue alone never found mac.
+            let key = mode == .macOS ? "macos" : "windows"
+            guard let entry = manifest.backends[key] ?? manifest.backends[mode.rawValue] else { continue }
+            let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let destination = dir.appendingPathComponent("adi-binary")
+            if let installer = entry.installerURL {
+                try await installFromInstaller(entry: entry, address: installer, mode: mode, destination: destination)
+                installed.append(mode)
+                continue
+            }
+            let binary: Data
             if let inline = entry.data, !inline.isEmpty {
                 guard let decoded = Data(base64Encoded: inline) else {
                     throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 的 data 不是有效 base64，未匯入。")
                 }
-                data = decoded
-            } else if let address = entry.url, let remote = URL(string: address),
-                      remote.scheme?.lowercased() == "https", !(remote.host ?? "").isEmpty,
-                      remote.user == nil, remote.password == nil {
-                let (downloaded, response) = try await URLSession.shared.data(from: remote)
+                binary = decoded
+            } else if let address = entry.url, let remote = Self.httpsURL(address) {
+                var request = URLRequest(url: remote)
+                if entry.method?.uppercased() == "POST" {
+                    // sharebin serves the macOS CoreADI only to an
+                    // empty-body POST (upstream manifest download_method).
+                    request.httpMethod = "POST"
+                    request.httpBody = Data()
+                }
+                let (downloaded, response) = try await URLSession.shared.data(for: request)
                 guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
                     throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 下載失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)），未匯入。")
                 }
-                data = downloaded
+                binary = downloaded
             } else {
-                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 需要 https url 或 base64 data，未匯入。")
+                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 需要 https url、installer_url 或 base64 data，未匯入。")
             }
-            guard data.count > 64 * 1024, data.count <= 32 * 1024 * 1024 else {
-                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 大小不合理（\(data.count) bytes），未匯入。")
-            }
-            if let expected = entry.sha256?.lowercased(), !expected.isEmpty {
-                let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                guard actual == expected else {
-                    throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) SHA-256 對不上，未匯入。")
-                }
-            }
-            let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try data.write(to: dir.appendingPathComponent("adi-binary"), options: .atomic)
+            try Self.verify(binary: binary, entry: entry, mode: mode)
+            try binary.write(to: destination, options: .atomic)
             installed.append(mode)
         }
         guard !installed.isEmpty else {
             throw EiliAnisetteError.incompatibleLibraries("ADI JSON 裡沒有 macos／windows 後端，未匯入任何東西。")
         }
         return installed
+    }
+
+    private static func httpsURL(_ address: String) -> URL? {
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https",
+              !(url.host ?? "").isEmpty, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    private static func verify(binary: Data, entry: EiliADIJSONManifest.Entry, mode: EiliAnisetteMode) throws {
+        guard binary.count > 64 * 1024, binary.count <= 32 * 1024 * 1024 else {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 大小不合理（\(binary.count) bytes），未匯入。")
+        }
+        if let size = entry.sizeBytes, binary.count != size {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 大小對不上（\(binary.count) != \(size)），未匯入。")
+        }
+        if let expected = entry.sha256?.lowercased(), !expected.isEmpty {
+            let actual = SHA256.hash(data: binary).map { String(format: "%02x", $0) }.joined()
+            guard actual == expected else {
+                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) SHA-256 對不上，未匯入。")
+            }
+        }
+    }
+
+    /// Windows: download Apple's iTunes installer (hash-pinned in
+    /// adi.json), then the Rust bridge extracts CoreADI.dll from the
+    /// embedded LZX cabinet -> iTunes64.msi -> MSI cabinets, matching
+    /// the pinned size+SHA-256. The 202MB installer never lands in
+    /// memory whole: download to file, hash by streaming.
+    private func installFromInstaller(entry: EiliADIJSONManifest.Entry, address: String,
+                                      mode: EiliAnisetteMode, destination: URL) async throws {
+        guard let remote = Self.httpsURL(address),
+              let installerSHA = entry.installerSHA256?.lowercased(), !installerSHA.isEmpty,
+              let binarySHA = entry.sha256?.lowercased(), !binarySHA.isEmpty,
+              let binarySize = entry.sizeBytes else {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) installer 條目缺 https installer_url／installer_sha256／sha256／size_bytes，未匯入。")
+        }
+        let (downloaded, response) = try await URLSession.shared.download(from: remote)
+        guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 安裝包下載失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)），未匯入。")
+        }
+        let installer = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eili-itunes-\(UUID().uuidString).exe")
+        try FileManager.default.moveItem(at: downloaded, to: installer)
+        defer { try? FileManager.default.removeItem(at: installer) }
+        guard try Self.sha256(ofFile: installer) == installerSHA else {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 安裝包 SHA-256 對不上，未匯入。")
+        }
+        #if EILI_ON_DEVICE_ANISETTE
+        let request: [String: Any] = [
+            "installerPath": installer.path,
+            "outputPath": destination.path,
+            "sha256": binarySHA,
+            "sizeBytes": binarySize,
+        ]
+        let requestJSON = String(data: try JSONSerialization.data(withJSONObject: request), encoding: .utf8)!
+        let responseJSON: String = try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let raw = eili_adi_extract_windows(requestJSON) else {
+                    continuation.resume(throwing: EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 抽取橋無回應，未匯入。"))
+                    return
+                }
+                defer { eili_adi_x86_free(raw) }
+                continuation.resume(returning: String(cString: raw))
+            }
+        }
+        let object = try? JSONSerialization.jsonObject(with: Data(responseJSON.utf8)) as? [String: Any]
+        if let error = object?["error"] as? String {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 從安裝包抽取失敗：\(error)，未匯入。")
+        }
+        guard object?["ok"] as? Bool == true,
+              try Self.sha256(ofFile: destination) == binarySHA else {
+            throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 抽取結果驗證失敗，未匯入。")
+        }
+        #else
+        throw EiliAnisetteError.localBuildRequired
+        #endif
+    }
+
+    private static func sha256(ofFile url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     func x86BinaryPresent(mode: EiliAnisetteMode) -> Bool {

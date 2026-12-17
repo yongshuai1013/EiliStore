@@ -113,6 +113,20 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertNotIn("importX86Binary", page)
         self.assertIn("struct EiliADIJSONManifest", service)
         self.assertIn("func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode]", service)
+        # Default acquisition is GitHub-hosted adi.json (SideStore shape):
+        # App fetches it, macOS downloads via POST, Windows extracts the
+        # pinned iTunes installer; lowercase "macos" key must be looked up.
+        self.assertIn('accessibilityIdentifier("anisette-fetch-adi-json-github")', page)
+        self.assertIn("fetchADIJSONFromGitHub()", page)
+        self.assertIn("raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json", service)
+        self.assertIn('let key = mode == .macOS ? "macos" : "windows"', service)
+        self.assertIn('request.httpMethod = "POST"', service)
+        self.assertIn("installer_url", service)
+        self.assertIn("eili_adi_extract_windows", service)
+        adi = (SOURCES.parent.parent / "adi.json").read_text()
+        self.assertIn('"macos"', adi)
+        self.assertIn('"method": "POST"', adi)
+        self.assertIn('"installer_url"', adi)
         login = (SOURCES / "LoginView.swift").read_text()
         self.assertIn('accessibilityIdentifier("login-current-adi-backend")', login)
         self.assertIn('accessibilityIdentifier("account-adi-backend")', login)

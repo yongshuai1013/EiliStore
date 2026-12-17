@@ -38,3 +38,5 @@ http = "1.4"
 adi-macos = { path = "vendor-adi/adi-macos" }
 adi-windows = { path = "vendor-adi/adi-windows" }
 anisette = { path = "vendor-adi/anisette" }
+# Windows ADI acquisition: LZX cabinet extraction from iTunes installer
+cab = "0.6"
