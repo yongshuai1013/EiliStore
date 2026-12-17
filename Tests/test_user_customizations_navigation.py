@@ -135,12 +135,14 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertIn("raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json", service)
         # Rust bridge expects lowercase "macos"; rawValue is "macOS".
         self.assertIn('"backend": mode == .macOS ? "macos" : "windows"', service)
-        # Client-info presets: same dropdown shape, win/mac matched
-        # byte-for-byte to what each backend presents.
+        # Client-info preset: same dropdown shape, only the follow
+        # option stays; client-info follows the backend automatically.
         config = (SOURCES / "AnisetteClientConfigurationView.swift").read_text()
         self.assertIn('accessibilityIdentifier("client-config-client-info-preset")', config)
         self.assertIn("跟隨 ADI 後端", config)
-        self.assertIn("backend.adiClientInfo", config)
+        self.assertIn('accessibilityIdentifier("client-config-client-info-follow-backend")', config)
+        self.assertNotIn("ForEach([EiliAnisetteMode.onDevice, .macOS, .windows]", config)
+        self.assertNotIn("backend.adiClientInfo", config)
         self.assertIn("<MacBookPro16,2> <Mac OS X;26.7.1;25G241>", service)
         self.assertIn("<PC> <Windows;6.2(0,0);9200>", service)
         self.assertIn('let key = mode == .macOS ? "macos" : "windows"', service)

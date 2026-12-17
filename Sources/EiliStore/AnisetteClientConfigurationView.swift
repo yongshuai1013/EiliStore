@@ -285,11 +285,10 @@ struct AnisetteClientConfigurationView: View {
         }
     }
 
-    /// Same dropdown shape as the ADI backend picker: presets are
-    /// byte-identical to what each backend presents, so win/mac
-    /// client-info stays matched to the selected backend. "跟隨
-    /// ADI 後端" clears both fields and lets the backend present
-    /// its own identity.
+    /// Same dropdown shape as the ADI backend picker, with the one
+    /// option that stays: "跟隨 ADI 後端" clears both fields and
+    /// lets the selected backend present its own identity, so
+    /// client-info always matches the backend automatically.
     private var clientInfoPresetMenu: some View {
         Menu {
             Section("Client Info 預設") {
@@ -303,23 +302,16 @@ struct AnisetteClientConfigurationView: View {
                           systemImage: draft.clientInfo.isEmpty && draft.userAgent.isEmpty ? "checkmark" : "cpu")
                 }
                 .accessibilityIdentifier("client-config-client-info-follow-backend")
-                ForEach([EiliAnisetteMode.onDevice, .macOS, .windows], id: \.rawValue) { backend in
-                    Button {
-                        draft.clientInfo = backend.adiClientInfo ?? ""
-                        draft.userAgent = backend.adiUserAgent ?? ""
-                        isDirty = true
-                        message = nil
-                    } label: {
-                        Label(backend.adiBackendName,
-                              systemImage: draft.clientInfo == backend.adiClientInfo ? "checkmark" : "cpu")
-                    }
-                    .accessibilityIdentifier("client-config-client-info-\(backend.rawValue)")
-                }
             }
         } label: {
             HStack(spacing: 8) {
-                Label("Client Info 預設", systemImage: "cpu")
-                    .foregroundColor(.primary)
+                Label {
+                    Text("Client Info 預設")
+                        .foregroundColor(.primary)
+                } icon: {
+                    Image(systemName: "cpu")
+                        .foregroundColor(EiliTheme.accent)
+                }
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 8)
@@ -337,14 +329,7 @@ struct AnisetteClientConfigurationView: View {
     }
 
     private var clientInfoPresetName: String {
-        if draft.clientInfo.isEmpty && draft.userAgent.isEmpty {
-            return "跟隨 ADI 後端"
-        }
-        for backend in [EiliAnisetteMode.onDevice, .macOS, .windows]
-        where draft.clientInfo == backend.adiClientInfo {
-            return backend.adiBackendName
-        }
-        return "自訂"
+        draft.clientInfo.isEmpty && draft.userAgent.isEmpty ? "跟隨 ADI 後端" : "自訂"
     }
 
     private func configField(_ title: String, headerKey: String, key: WritableKeyPath<EiliAnisetteClientConfiguration, String>, id: String, placeholder: String = "空白＝沿用預設") -> some View {
@@ -620,3 +605,4 @@ struct AnisetteClientConfigurationView: View {
     private func showError(_ text: String) { message = text; isError = true }
     private func showSuccess(_ text: String) { message = text; isError = false }
 }
+
