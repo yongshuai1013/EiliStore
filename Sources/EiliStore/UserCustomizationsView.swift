@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings > User Customizations, laid out after SideStore's page: an
 /// ANISETTE section (on-device toggle, client configuration, adi.pb reset)
@@ -10,7 +11,7 @@ struct UserCustomizationsView: View {
     @State private var showingResetConfirmation = false
     @State private var isResetting = false
     @State private var resultMessage: String?
-    @State private var importingMode: EiliAnisetteMode?
+    @State private var importingADIJSON = false
     @State private var showingBackendPicker = false
 
     private var onDeviceBinding: Binding<Bool> {
@@ -150,19 +151,17 @@ struct UserCustomizationsView: View {
                 .disabled(!option.isAvailable)
                 .accessibilityIdentifier("anisette-backend-\(option.id)")
             }
-            ForEach([EiliAnisetteMode.macOS, .windows], id: \.rawValue) { mode in
-                Button("匯入 \(mode.adiBackendName) 二進制") {
-                    // Let the sheet finish dismissing before presenting
-                    // the file importer, or iOS drops the presentation.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        importingMode = mode
-                    }
+            Button("匯入 ADI JSON（macOS／Windows）") {
+                // Let the sheet finish dismissing before presenting
+                // the file importer, or iOS drops the presentation.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    importingADIJSON = true
                 }
-                .accessibilityIdentifier("anisette-import-\(mode.rawValue)")
             }
+            .accessibilityIdentifier("anisette-import-adi-json")
             Button("取消", role: .cancel) {}
         } message: {
-            Text("遠端伺服器不在此列：關閉 On-Device Anisette 開關即使用遠端。")
+            Text("遠端伺服器不在此列：關閉 On-Device Anisette 開關即使用遠端。macOS／Windows 的 ADI 不預設在 App 內，照 SideStore 形狀匯入一個 ADI JSON（backends.macos／windows 各給 https url＋sha256，或 base64 data），App 下載驗證後安裝。")
         }
         .confirmationDialog("重設本機 Anisette？", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
             Button("重設本機資料", role: .destructive) { resetLocal() }
@@ -175,18 +174,15 @@ struct UserCustomizationsView: View {
         } message: {
             Text(resultMessage ?? "")
         }
-        .fileImporter(isPresented: Binding(get: { importingMode != nil },
-                                           set: { if !$0 { importingMode = nil } }),
-                      allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
-            guard let mode = importingMode else { return }
-            importingMode = nil
+        .fileImporter(isPresented: $importingADIJSON,
+                      allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
                 Task {
                     do {
-                        try await EiliAnisetteService.shared.importX86Binary(mode: mode, from: url)
-                        resultMessage = "\(mode.adiBackendName) 二進制已匯入，登入時驗證 SHA-256。"
+                        let installed = try await EiliAnisetteService.shared.importADIJSON(from: url)
+                        resultMessage = "ADI JSON 已匯入：\(installed.map(\.adiBackendName).joined(separator: "、"))，登入時再驗證。"
                     } catch {
                         resultMessage = "匯入失敗：\(error.localizedDescription)"
                     }

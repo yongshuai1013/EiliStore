@@ -52,7 +52,7 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertNotIn("NavigationStack {", page)  # iOS 15 remains supported.
         self.assertIn("NavigationLink(destination: AnisetteClientConfigurationView())", page)
         self.assertIn("NavigationLink(destination: SideSignClientConfigurationView())", page)
-        self.assertIn(".fileImporter(", page)  # x86 ADI binary import
+        self.assertIn(".fileImporter(", page)  # ADI JSON import (SideStore shape)
         self.assertNotIn("AnisetteModeSection", page)
         self.assertNotIn("AnisettePresentationModel", page)
 
@@ -80,7 +80,7 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertIn(".confirmationDialog(", page)
         self.assertIn('.alert("本機 Anisette"', page)
         for gone in ["AnisetteModeSection", "AnisettePresentationModel", "下載 ADI",
-                     "匯入 ADI", "ODA 來源", "anisette-library-import", "anisette-oda-management"]:
+                     "ODA 來源", "anisette-library-import", "anisette-oda-management"]:
             self.assertNotIn(gone, page)
         self.assertFalse((SOURCES / "AnisetteModeSection.swift").exists())
         self.assertFalse((SOURCES / "AnisettePresentationModel.swift").exists())
@@ -101,9 +101,16 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         for name in ["Android ADI（本機）", "macOS ADI", "Windows ADI", "遠端伺服器 ADI"]:
             self.assertIn(name, service)
         self.assertNotIn('id: "remote"', service)
-        # macOS/Windows are listed honestly as not implemented, never selectable.
+        # macOS/Windows select only in local builds; their ADI comes from an imported JSON file.
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .macOS : nil', service)
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil', service)
+        # ADI acquisition is one JSON file, not raw binaries picked one by one.
+        self.assertIn('accessibilityIdentifier("anisette-import-adi-json")', page)
+        self.assertIn("importADIJSON(from: url)", page)
+        self.assertIn("allowedContentTypes: [.json]", page)
+        self.assertNotIn("importX86Binary", page)
+        self.assertIn("struct EiliADIJSONManifest", service)
+        self.assertIn("func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode]", service)
         login = (SOURCES / "LoginView.swift").read_text()
         self.assertIn('accessibilityIdentifier("login-current-adi-backend")', login)
         self.assertIn('accessibilityIdentifier("account-adi-backend")', login)

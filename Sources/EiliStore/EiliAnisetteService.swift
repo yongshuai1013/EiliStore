@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SideSign
 
 /// Remote remains the default. Local mode never silently sends data to a remote provider.
@@ -35,8 +36,8 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
         switch self {
         case .remote: return "由所選 Anisette 伺服器產生"
         case .onDevice: return "裝置內以 Unicorn 模擬 Android ADI 產生"
-        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI 二進制）"
-        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI 二進制）"
+        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI JSON）"
+        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI JSON）"
         }
     }
 }
@@ -162,6 +163,17 @@ enum EiliAnisetteError: LocalizedError {
 /// The failover API reports the answering server through an @Sendable
 /// onSuccess closure; this box carries the URL back into the actor.
 private final class RemoteResponderBox: @unchecked Sendable { var url: URL? }
+
+/// The ADI JSON file shape (see importADIJSON).
+struct EiliADIJSONManifest: Decodable {
+    struct Entry: Decodable {
+        let url: String?
+        let sha256: String?
+        let data: String?
+    }
+    let version: Int?
+    let backends: [String: Entry]
+}
 
 actor EiliAnisetteService {
     static let shared = EiliAnisetteService()
@@ -351,7 +363,7 @@ actor EiliAnisetteService {
         let binary = dir.appendingPathComponent("adi-binary")
         guard FileManager.default.fileExists(atPath: binary.path) else {
             throw EiliAnisetteError.incompatibleLibraries(
-                "\(mode.adiBackendName) 尚未匯入 ADI 二進制；請到設定 > 用戶自定義匯入後再登入。")
+                "\(mode.adiBackendName) 尚未匯入 ADI JSON；請到設定 > 用戶自定義匯入 ADI JSON 後再登入。")
         }
         let idKey = "eilistore.anisette.x86.\(mode.rawValue).identifier"
         let identifier: UUID
@@ -408,21 +420,70 @@ actor EiliAnisetteService {
         #endif
     }
 
-    /// Import the user-supplied ADI binary for a macOS/Windows backend.
-    /// Format/SHA validation happens in Rust at first use; here we only
-    /// require a plausible size and store it under the backend directory.
-    func importX86Binary(mode: EiliAnisetteMode, from url: URL) async throws {
+    /// SideStore-shaped ADI acquisition: one JSON file describes where
+    /// each x86 backend's ADI binary comes from, instead of picking raw
+    /// binaries one by one. Shape:
+    ///   {"version": 1, "backends": {
+    ///      "macos":   {"url": "https://…", "sha256": "…"},
+    ///      "windows": {"data": "<base64>"}}}
+    /// `url` entries are downloaded over HTTPS only and verified against
+    /// `sha256` when present; `data` entries carry the binary inline.
+    /// Apple ADI binaries are not bundled with the app, so there is no
+    /// preset: the JSON the user imports is the source. Returns the
+    /// backends actually installed; a JSON with neither backend, a bad
+    /// URL, a size outside bounds or a hash mismatch installs nothing
+    /// for that backend and throws, never a silent partial success
+    /// reported as done.
+    func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode] {
         await acquire()
         defer { release() }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
-        guard data.count > 64 * 1024, data.count <= 32 * 1024 * 1024 else {
-            throw EiliAnisetteError.invalidLibraries
+        let manifest: EiliADIJSONManifest
+        do {
+            manifest = try JSONDecoder().decode(EiliADIJSONManifest.self, from: Data(contentsOf: url))
+        } catch {
+            throw EiliAnisetteError.incompatibleLibraries(
+                "ADI JSON 格式不正確：需要 {\"backends\":{\"macos\":{\"url\":\"https://…\",\"sha256\":\"…\"},\"windows\":{…}}}，每顆後端給 url 或 base64 data。")
         }
-        let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try data.write(to: dir.appendingPathComponent("adi-binary"), options: .atomic)
+        var installed: [EiliAnisetteMode] = []
+        for mode in [EiliAnisetteMode.macOS, .windows] {
+            guard let entry = manifest.backends[mode.rawValue] else { continue }
+            let data: Data
+            if let inline = entry.data, !inline.isEmpty {
+                guard let decoded = Data(base64Encoded: inline) else {
+                    throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 的 data 不是有效 base64，未匯入。")
+                }
+                data = decoded
+            } else if let address = entry.url, let remote = URL(string: address),
+                      remote.scheme?.lowercased() == "https", !(remote.host ?? "").isEmpty,
+                      remote.user == nil, remote.password == nil {
+                let (downloaded, response) = try await URLSession.shared.data(from: remote)
+                guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
+                    throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 下載失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)），未匯入。")
+                }
+                data = downloaded
+            } else {
+                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 需要 https url 或 base64 data，未匯入。")
+            }
+            guard data.count > 64 * 1024, data.count <= 32 * 1024 * 1024 else {
+                throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) 大小不合理（\(data.count) bytes），未匯入。")
+            }
+            if let expected = entry.sha256?.lowercased(), !expected.isEmpty {
+                let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                guard actual == expected else {
+                    throw EiliAnisetteError.incompatibleLibraries("\(mode.adiBackendName) SHA-256 對不上，未匯入。")
+                }
+            }
+            let dir = root.appendingPathComponent("X86/\(mode.rawValue)", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: dir.appendingPathComponent("adi-binary"), options: .atomic)
+            installed.append(mode)
+        }
+        guard !installed.isEmpty else {
+            throw EiliAnisetteError.incompatibleLibraries("ADI JSON 裡沒有 macos／windows 後端，未匯入任何東西。")
+        }
+        return installed
     }
 
     func x86BinaryPresent(mode: EiliAnisetteMode) -> Bool {
