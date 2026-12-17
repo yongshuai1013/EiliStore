@@ -74,8 +74,6 @@ struct EiliADIBackendOption: Identifiable {
                   detail: "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，須匯入 ADI 二進制）", mode: .macOS),
             .init(id: "windows", name: EiliAnisetteMode.windows.adiBackendName,
                   detail: "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，須匯入 ADI 二進制）", mode: .windows),
-            .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
-                  detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
         ]
     }
 }

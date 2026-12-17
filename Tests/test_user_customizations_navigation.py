@@ -85,14 +85,22 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertFalse((SOURCES / "AnisetteModeSection.swift").exists())
         self.assertFalse((SOURCES / "AnisettePresentationModel.swift").exists())
 
-    def test_adi_backend_picker_shows_current_and_unavailable_backends(self):
+    def test_adi_backend_picker_is_a_sheet_of_local_backends_only(self):
         page = (SOURCES / "UserCustomizationsView.swift").read_text()
         self.assertIn('accessibilityIdentifier("anisette-current-backend")', page)
         self.assertIn("selectedMode.adiBackendName", page)
         self.assertIn("ForEach(EiliADIBackendOption.all)", page)
+        # Options live in a popup sheet, not as rows on the page.
+        self.assertIn('.confirmationDialog("選擇 ADI 後端"', page)
+        self.assertIn("showingBackendPicker = true", page)
+        self.assertIn('Button("取消", role: .cancel)', page)
+        # Remote is not a picker option: switch off means remote.
+        self.assertIn("get: { selectedMode != .remote }", page)
+        self.assertIn("anisetteModeRawValue = EiliAnisetteMode.remote.rawValue", page)
         service = (SOURCES / "EiliAnisetteService.swift").read_text()
         for name in ["Android ADI（本機）", "macOS ADI", "Windows ADI", "遠端伺服器 ADI"]:
             self.assertIn(name, service)
+        self.assertNotIn('id: "remote"', service)
         # macOS/Windows are listed honestly as not implemented, never selectable.
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .macOS : nil', service)
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil', service)

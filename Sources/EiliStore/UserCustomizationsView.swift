@@ -11,11 +11,23 @@ struct UserCustomizationsView: View {
     @State private var isResetting = false
     @State private var resultMessage: String?
     @State private var importingMode: EiliAnisetteMode?
+    @State private var showingBackendPicker = false
 
     private var onDeviceBinding: Binding<Bool> {
         Binding(
-            get: { EiliAnisetteMode(rawValue: anisetteModeRawValue) == .onDevice },
-            set: { anisetteModeRawValue = ($0 ? EiliAnisetteMode.onDevice : .remote).rawValue }
+            // Any local backend counts as on; turning the switch off is
+            // the one and only way back to the remote servers, so remote
+            // is not listed as a backend option.
+            get: { selectedMode != .remote },
+            set: { isOn in
+                if isOn {
+                    if selectedMode == .remote {
+                        anisetteModeRawValue = EiliAnisetteMode.onDevice.rawValue
+                    }
+                } else {
+                    anisetteModeRawValue = EiliAnisetteMode.remote.rawValue
+                }
+            }
         )
     }
 
@@ -30,7 +42,7 @@ struct UserCustomizationsView: View {
     var body: some View {
         Form {
             Section(header: Text("ANISETTE"),
-                    footer: Text("遠端模式保留現有伺服器與自動輪換。本機模式只在裝置產生 Anisette，初次啟用仍須連線 Apple；失敗不會自動改用遠端。模式變更於下次登入生效，現有登入維持原模式。")) {
+                    footer: Text("關閉上方開關即使用遠端伺服器（保留現有伺服器與自動輪換）；開啟後點「目前 ADI 後端」選擇本機後端。本機模式只在裝置產生 Anisette，初次啟用仍須連線 Apple；失敗不會自動改用遠端。模式變更於下次登入生效，現有登入維持原模式。")) {
                 Toggle(isOn: onDeviceBinding) {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
@@ -52,51 +64,22 @@ struct UserCustomizationsView: View {
                         .foregroundColor(.secondary)
                 }
 
-                HStack {
-                    Label("目前 ADI 後端", systemImage: "cpu")
-                    Spacer()
-                    Text(selectedMode.adiBackendName)
-                        .foregroundColor(.secondary)
+                Button {
+                    showingBackendPicker = true
+                } label: {
+                    HStack {
+                        Label("目前 ADI 後端", systemImage: "cpu")
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text(selectedMode.adiBackendName)
+                            .foregroundColor(.secondary)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
+                .disabled(isResetting)
                 .accessibilityIdentifier("anisette-current-backend")
-
-                ForEach(EiliADIBackendOption.all) { option in
-                    Button {
-                        if let mode = option.mode {
-                            anisetteModeRawValue = mode.rawValue
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(option.name)
-                                    .foregroundColor(option.isAvailable ? .primary : .secondary)
-                                Text(option.detail)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            if option.mode == selectedMode {
-                                Image(systemName: "checkmark")
-                                    .foregroundColor(.accentColor)
-                            } else if !option.isAvailable {
-                                Text("未通")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                    .disabled(!option.isAvailable || isResetting)
-                    .accessibilityIdentifier("anisette-backend-\(option.id)")
-                }
-
-                ForEach([EiliAnisetteMode.macOS, .windows], id: \.rawValue) { mode in
-                    Button {
-                        importingMode = mode
-                    } label: {
-                        Label("匯入 \(mode.adiBackendName) 二進制", systemImage: "arrow.down.doc")
-                    }
-                    .accessibilityIdentifier("anisette-import-\(mode.rawValue)")
-                }
 
                 NavigationLink(destination: AnisetteClientConfigurationView()) {
                     Label("Anisette Client Configuration", systemImage: "slider.horizontal.3")
@@ -156,6 +139,30 @@ struct UserCustomizationsView: View {
                 }
                 .accessibilityIdentifier("customizations-rust-login-settings")
             }
+        }
+        .confirmationDialog("選擇 ADI 後端", isPresented: $showingBackendPicker, titleVisibility: .visible) {
+            ForEach(EiliADIBackendOption.all) { option in
+                Button(option.mode == selectedMode ? "✓ \(option.name)" : option.name) {
+                    if let mode = option.mode {
+                        anisetteModeRawValue = mode.rawValue
+                    }
+                }
+                .disabled(!option.isAvailable)
+                .accessibilityIdentifier("anisette-backend-\(option.id)")
+            }
+            ForEach([EiliAnisetteMode.macOS, .windows], id: \.rawValue) { mode in
+                Button("匯入 \(mode.adiBackendName) 二進制") {
+                    // Let the sheet finish dismissing before presenting
+                    // the file importer, or iOS drops the presentation.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        importingMode = mode
+                    }
+                }
+                .accessibilityIdentifier("anisette-import-\(mode.rawValue)")
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("遠端伺服器不在此列：關閉 On-Device Anisette 開關即使用遠端。")
         }
         .confirmationDialog("重設本機 Anisette？", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
             Button("重設本機資料", role: .destructive) { resetLocal() }

@@ -41,9 +41,9 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// One row of the ADI backend picker. Only Android (on-device) and the
-/// remote servers exist today; macOS/Windows backends are listed as
-/// unavailable instead of pretending to be selectable.
+/// One option of the ADI backend picker sheet. Local backends only:
+/// remote is not an option here, it is what the On-Device Anisette
+/// switch being off means.
 struct EiliADIBackendOption: Identifiable {
     let id: String
     let name: String
@@ -69,8 +69,6 @@ struct EiliADIBackendOption: Identifiable {
                       ? EiliAnisetteMode.windows.adiBackendDetail
                       : "此版本未包含本機引擎，不能選",
                   mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil),
-            .init(id: "remote", name: EiliAnisetteMode.remote.adiBackendName,
-                  detail: EiliAnisetteMode.remote.adiBackendDetail, mode: .remote),
         ]
     }
 }
