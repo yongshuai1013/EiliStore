@@ -30,11 +30,12 @@ struct SourcesView: View {
                 .padding()
             }
             .navigationTitle("軟體源")
+            .background(EiliTheme.background.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showAddSheet = true }) {
                         Image(systemName: "plus")
-                            .foregroundColor(.teal)
+                            .foregroundColor(EiliTheme.accent)
                     }
                 }
             }
@@ -87,7 +88,7 @@ struct SourceCardView: View {
         .padding()
         .background(
             LinearGradient(
-                colors: [.teal, .teal.opacity(0.7)],
+                colors: [EiliTheme.accent, EiliTheme.accent.opacity(0.7)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -118,13 +119,13 @@ struct AddSourceView: View {
 
                     HStack(spacing: 12) {
                         Image(systemName: "link")
-                            .foregroundColor(.teal)
+                            .foregroundColor(EiliTheme.accent)
                         TextField("apps.sidestore.io", text: $urlText)
                             .autocapitalization(.none)
                             .keyboardType(.URL)
                     }
                     .padding()
-                    .background(Color.teal.opacity(0.12))
+                    .background(EiliTheme.accent.opacity(0.12))
                     .cornerRadius(24)
 
                     Button(action: addCustomSource) {
@@ -133,7 +134,7 @@ struct AddSourceView: View {
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(urlText.isEmpty ? Color.gray : Color.teal)
+                            .background(urlText.isEmpty ? Color.gray : EiliTheme.accent)
                             .cornerRadius(24)
                     }
                     .disabled(urlText.isEmpty)
@@ -177,7 +178,7 @@ struct AddSourceView: View {
                         .padding()
                         .background(
                             LinearGradient(
-                                colors: [.teal, .teal.opacity(0.7)],
+                                colors: [EiliTheme.accent, EiliTheme.accent.opacity(0.7)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -281,7 +282,7 @@ struct SourceAppRow: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
-                        .background(Color.teal)
+                        .background(EiliTheme.accent)
                         .cornerRadius(14)
                 }
                 .buttonStyle(.borderless)
@@ -316,10 +317,10 @@ struct SourceAppIcon: View {
 
     private var placeholder: some View {
         RoundedRectangle(cornerRadius: size * 0.22)
-            .fill(Color.teal.opacity(0.18))
+            .fill(EiliTheme.accent.opacity(0.18))
             .overlay(
                 Image(systemName: "app.fill")
-                    .foregroundColor(.teal)
+                    .foregroundColor(EiliTheme.accent)
             )
     }
 }
@@ -346,7 +347,7 @@ struct SourceAppDetailView: View {
                         if let dev = app.developerName {
                             Text(dev)
                                 .font(.subheadline)
-                                .foregroundColor(.teal)
+                                .foregroundColor(EiliTheme.accent)
                         }
                         Text("版本 \(app.version)")
                             .font(.caption)
@@ -383,7 +384,7 @@ struct SourceAppDetailView: View {
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color.teal)
+                            .background(EiliTheme.accent)
                             .cornerRadius(12)
                     }
                     .padding(.horizontal)

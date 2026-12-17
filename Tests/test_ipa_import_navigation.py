@@ -10,7 +10,6 @@ class IPAImportNavigationTests(unittest.TestCase):
     def setUp(self):
         self.app = (ROOT / 'Sources/EiliStore/EiliStoreApp.swift').read_text()
         self.home = self.app.split('struct MyAppsView: View', 1)[1].split('// MARK: - 軟體源', 1)[0]
-        self.sign = self.app.split('struct SignInstallView: View', 1)[1].split('// MARK: - 設定', 1)[0]
 
     def test_plus_menu_routes_to_full_ipa_import(self):
         menu = self.home.split('Menu {', 1)[1].split('.sheet(item: $activeHomeSheet)', 1)[0]
@@ -27,11 +26,13 @@ class IPAImportNavigationTests(unittest.TestCase):
         self.assertIn('.navigationViewStyle(.stack)', sheet)
         self.assertNotIn('installImportedIPA', sheet)
 
-    def test_signing_tab_does_not_duplicate_moved_entry(self):
-        self.assertNotIn('SignIPAView()', self.sign)
-        self.assertNotIn('匯入 IPA 並簽名安裝', self.sign)
-        self.assertIn('SigningFlowView()', self.sign)
-        self.assertIn('InstallAppView()', self.sign)
+    def test_four_tabs_and_no_signing_options_tab(self):
+        tabs = self.app.split('struct MainTabView: View', 1)[1].split('// MARK: - 主頁', 1)[0]
+        for label in ['Label("軟體源"', 'Label("資源庫"', 'Label("My Apps"', 'Label("設定"']:
+            self.assertIn(label, tabs)
+        self.assertNotIn('SignInstallView', self.app)
+        self.assertNotIn('struct SigningFlowView', (ROOT / 'Sources/EiliStore/SigningFlowView.swift').read_text())
+        self.assertFalse((ROOT / 'Sources/EiliStore/InstallAppView.swift').exists())
 
     def test_icon_import_and_app_id_actions_are_preserved(self):
         for token in ['case importIcon', 'case importIPA', 'activeHomeSheet = .importIcon',
@@ -68,11 +69,9 @@ class IPAImportNavigationTests(unittest.TestCase):
         self.assertIn('try store.importLockdown(from: url)', source)
         self.assertIn('let scoped = url.startAccessingSecurityScopedResource()', source)
         self.assertIn('defer { if scoped { url.stopAccessingSecurityScopedResource() } }', source)
-        signing_flow = (ROOT / 'Sources/EiliStore/SigningFlowView.swift').read_text()
-        pairing_picker = signing_flow.split('.sheet(isPresented: $isPickingPairing)', 1)[1].split('.sheet(isPresented: $isPickingIPA)', 1)[0]
-        self.assertIn('allowedContentTypes: [.item]', pairing_picker)
-        self.assertIn('DeveloperPortalValidation.deviceIdentifier(fromPairingFileName: url.lastPathComponent)', pairing_picker)
-        self.assertIn('errorMessage = error.localizedDescription', pairing_picker)
+        signing = (ROOT / 'Sources/EiliStore/PaxSigningService+Signing.swift').read_text()
+        self.assertIn('autoRegisterCurrentDevice', signing)
+        self.assertIn('DeveloperPortalValidation.deviceIdentifier(fromPairingFileName: url.lastPathComponent)', signing)
 
     def test_shared_document_picker_uses_configurable_types_and_copy(self):
         source = (ROOT / 'Sources/EiliStore/SigningFlowView.swift').read_text()

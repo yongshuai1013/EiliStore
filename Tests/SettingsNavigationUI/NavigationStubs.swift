@@ -15,7 +15,7 @@ struct MyAppsView: View {
     }
 }
 struct SourcesView: View { var body: some View { NavigationView { Text("Sources") } } }
-struct SignInstallView: View { var body: some View { NavigationView { Text("Sign") } } }
+struct LibraryView: View { var body: some View { NavigationView { Text("Library") } } }
 struct AccountView: View { let appleID: Binding<String>; let isLoggedIn: Binding<Bool>; var body: some View { Text("Account") } }
 struct LoginView: View { let appleID: Binding<String>; let isLoggedIn: Binding<Bool>; var body: some View { Text("Login") } }
 struct DeveloperPortalView: View { var body: some View { Text("Developer Portal") } }
@@ -136,3 +136,5 @@ struct RustLoginSettingsView: View { var body: some View { Text("Rust Login Sett
 struct AnisetteDeviceProfileView: View { var body: some View { Text("Device Profile") } }
 
 
+
+final class PaxSigningService { static let shared = PaxSigningService(); func autoRegisterCurrentDevice() async -> Bool { false } }

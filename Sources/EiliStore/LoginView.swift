@@ -117,6 +117,7 @@ struct LoginView: View {
                 NavigationLink(destination: SessionQRView(onSessionImported: { importedAppleID in
                     appleID = importedAppleID
                     isLoggedIn = true
+                    Task { await PaxSigningService.shared.autoRegisterCurrentDevice() }
                 })) {
                     HStack {
                         Text("導出/導入 Session")
@@ -262,6 +263,8 @@ struct LoginView: View {
                 if success {
                     isLoggedIn = true
                     log("登入成功")
+                    // 學 SideStore：登入後自動註冊本機 UDID，不用再去簽名頁手填。
+                    Task { await PaxSigningService.shared.autoRegisterCurrentDevice() }
                 } else {
                     errorMessage = "登入未完成，請稍後再試。"
                 }
@@ -385,6 +388,7 @@ struct AccountView: View {
                 NavigationLink(destination: SessionQRView(onSessionImported: { importedAppleID in
                     appleID = importedAppleID
                     isLoggedIn = true
+                    Task { await PaxSigningService.shared.autoRegisterCurrentDevice() }
                 })) {
                     HStack {
                         Text("導出/導入 Session")

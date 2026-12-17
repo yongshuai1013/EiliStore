@@ -1,5 +1,6 @@
 import Foundation
 import SideSign
+import UIKit
 
 // MARK: - Signing Flow
 
@@ -287,5 +288,53 @@ extension PaxSigningService {
         }
         let portal = try await EiliSideSignClientConfigurationStore.shared.makePortal()
         return try await portal.fetchDevices(for: team, session: session)
+    }
+}
+
+
+extension PaxSigningService {
+    /// 登入後自動註冊本機 UDID 到第一個團隊（學 SideStore，不再手填）。
+    /// UDID 讀自已選配對檔內容（UDID／HardwareUDID），或舊式配對檔檔名。
+    /// 已註冊就跳過；失敗只入誌、不擋登入與簽名，簽名時 profile 流程會再明示。
+    @discardableResult
+    public func autoRegisterCurrentDevice() async -> Bool {
+        guard PaxAuthService.shared.hasSavedSession else { return false }
+        guard let udid = Self.currentDeviceUDID() else {
+            AppLogger.shared.log("自動註冊裝置：配對檔讀不到 UDID，跳過")
+            return false
+        }
+        do {
+            guard let team = try await fetchTeams().first else {
+                AppLogger.shared.log("自動註冊裝置：沒有可用 Team，跳過")
+                return false
+            }
+            let devices = try await fetchDevices(for: team)
+            if devices.contains(where: { $0.identifier.caseInsensitiveCompare(udid) == .orderedSame }) {
+                AppLogger.shared.log("自動註冊裝置：本機已在團隊註冊清單，跳過")
+                return true
+            }
+            let name = UIDevice.current.name.isEmpty ? "iPhone" : UIDevice.current.name
+            let device = try await registerDevice(udid: udid, name: name, for: team)
+            AppLogger.shared.log("自動註冊裝置完成：\(device.name)")
+            return true
+        } catch {
+            AppLogger.shared.log("自動註冊裝置失敗：\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private static func currentDeviceUDID() -> String? {
+        guard let url = PairingFileStore.shared.selectedPairingFileURL() else { return nil }
+        if let data = try? Data(contentsOf: url),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+           let dict = plist as? [String: Any] {
+            for key in ["UDID", "HardwareUDID"] {
+                if let value = dict[key] as? String,
+                   (try? DeveloperPortalValidation.validateDeviceIdentifier(value)) != nil {
+                    return value
+                }
+            }
+        }
+        return try? DeveloperPortalValidation.deviceIdentifier(fromPairingFileName: url.lastPathComponent)
     }
 }

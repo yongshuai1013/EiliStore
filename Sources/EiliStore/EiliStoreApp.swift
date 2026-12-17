@@ -60,21 +60,21 @@ struct EiliStoreApp: App {
 struct MainTabView: View {
     var body: some View {
         TabView {
-            MyAppsView()
-                .tabItem {
-                    Label("我的 App", systemImage: "square.grid.2x2.fill")
-                }
-            
             SourcesView()
                 .tabItem {
-                    Label("軟體源", systemImage: "tray.full.fill")
+                    Label("軟體源", systemImage: "globe")
                 }
-            
-            SignInstallView()
+
+            LibraryView()
                 .tabItem {
-                    Label("簽名", systemImage: "signature")
+                    Label("資源庫", systemImage: "square.grid.2x2.fill")
                 }
-            
+
+            MyAppsView()
+                .tabItem {
+                    Label("My Apps", systemImage: "apps.iphone")
+                }
+
             SettingsView()
                 .tabItem {
                     Label("設定", systemImage: "gearshape.fill")
@@ -102,6 +102,7 @@ struct MyAppsView: View {
     @State private var iconImportMessage = ""
     @State private var iconChangeTargetBundleId: String?
     @State private var showRefreshToast = false
+    @State private var afcInstallMessage: String?
     @State private var refreshToastGeneration = UUID()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -161,10 +162,12 @@ struct MyAppsView: View {
                             .padding()
                     } else {
                         ForEach(manager.displayApps) { app in
-                            AppRowView(app: app, manager: manager) {
+                            AppRowView(app: app, manager: manager, onChangeIcon: {
                                 iconChangeTargetBundleId = app.bundleId
                                 activeHomeSheet = .changeIcon
-                            }
+                            }, onDirectInstall: {
+                                directAFCInstall(app)
+                            })
                         }
                         .onDelete { indexSet in
                             for index in indexSet {
@@ -310,7 +313,9 @@ struct MyAppsView: View {
                                 onChangeIcon: {
                                     iconChangeTargetBundleId = bid
                                     activeHomeSheet = .changeIcon
-                                }
+                                },
+                                savedIPAPath: nil,
+                                onDirectInstall: {}
                             )
                         }
                     }
@@ -334,7 +339,7 @@ struct MyAppsView: View {
                 }
                 .padding()
             }
-            .navigationTitle("我的 App")
+            .navigationTitle("My Apps")
             .background(EiliTheme.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
@@ -443,6 +448,14 @@ struct MyAppsView: View {
                         EmptyView()
                     }
                 }
+            }
+            .alert("直接 AFC 安裝", isPresented: Binding(
+                get: { afcInstallMessage != nil },
+                set: { if !$0 { afcInstallMessage = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(afcInstallMessage ?? "")
             }
             .alert("IPA 圖示匯入", isPresented: $showIconImportResult) {
                 Button("好", role: .cancel) {}
@@ -609,6 +622,25 @@ struct MyAppsView: View {
         }
     }
 
+    /// 進階選項開啟時，App 選單才出現：用保存的 IPA 直接經 AFC 安裝，不重新簽名。
+    private func directAFCInstall(_ app: InstalledApp) {
+        guard let ipaPath = app.ipaPath,
+              FileManager.default.fileExists(atPath: ipaPath) else {
+            afcInstallMessage = "沒有保存的 IPA，無法直接 AFC 安裝。"
+            return
+        }
+        Task {
+            do {
+                try await AppInstaller.shared.install(ipaURL: URL(fileURLWithPath: ipaPath), mode: .ipa) { msg, pct in
+                    AppLogger.shared.log("[AFC \(pct)%] \(msg)")
+                }
+                afcInstallMessage = "\(app.name) 直接 AFC 安裝完成。"
+            } catch {
+                afcInstallMessage = "直接 AFC 安裝失敗：\(error.localizedDescription)"
+            }
+        }
+    }
+
     private func findPairingFileURL() -> URL? {
         PairingFileStore.shared.selectedPairingFileURL()
     }
@@ -681,6 +713,7 @@ struct AppRowView: View {
     let app: InstalledApp
     @ObservedObject var manager: AppManager
     let onChangeIcon: () -> Void
+    let onDirectInstall: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -768,9 +801,7 @@ struct AppRowView: View {
                 .accessibilityLabel("刷新 \(app.name)")
             }
         }
-        .padding()
-        .background(EiliTheme.card)
-        .cornerRadius(20)
+        .padding(.vertical, 6)
         .appCardContextMenu(
             info: AppCardInfo(
                 name: app.name,
@@ -787,7 +818,9 @@ struct AppRowView: View {
             onRefresh: {
                 Task { await manager.refreshApp(app) }
             },
-            onChangeIcon: onChangeIcon
+            onChangeIcon: onChangeIcon,
+            savedIPAPath: app.ipaPath,
+            onDirectInstall: onDirectInstall
         )
     }
 
@@ -809,6 +842,9 @@ private struct AppCardContextMenuModifier: ViewModifier {
     let isBusy: Bool
     let onRefresh: () -> Void
     let onChangeIcon: () -> Void
+    let savedIPAPath: String?
+    let onDirectInstall: () -> Void
+    @AppStorage("advanced.showDirectAFCInstall") private var showDirectAFCInstall = false
     @State private var isShowingInfo = false
 
     func body(content: Content) -> some View {
@@ -837,6 +873,14 @@ private struct AppCardContextMenuModifier: ViewModifier {
                 }
                 .disabled(true)
 
+                if showDirectAFCInstall, let savedIPAPath,
+                   FileManager.default.fileExists(atPath: savedIPAPath) {
+                    Button(action: onDirectInstall) {
+                        Label("直接 AFC 安裝", systemImage: "arrow.down.app")
+                    }
+                    .disabled(isBusy)
+                }
+
                 Button(action: onChangeIcon) {
                     Label("變更卡片圖示", systemImage: "photo")
                 }
@@ -859,14 +903,18 @@ private extension View {
         canRefresh: Bool,
         isBusy: Bool,
         onRefresh: @escaping () -> Void,
-        onChangeIcon: @escaping () -> Void
+        onChangeIcon: @escaping () -> Void,
+        savedIPAPath: String?,
+        onDirectInstall: @escaping () -> Void
     ) -> some View {
         modifier(AppCardContextMenuModifier(
             info: info,
             canRefresh: canRefresh,
             isBusy: isBusy,
             onRefresh: onRefresh,
-            onChangeIcon: onChangeIcon
+            onChangeIcon: onChangeIcon,
+            savedIPAPath: savedIPAPath,
+            onDirectInstall: onDirectInstall
         ))
     }
 }
@@ -927,62 +975,39 @@ private struct AppCardInfoSheet: View {
 
 // MARK: - 軟體源（已移至 SourcesView.swift）
 
-// MARK: - 簽名
-struct SignInstallView: View {
-    var body: some View {
-        NavigationView {
-            List {
-                Section(header: Text("簽名")) {
-                    NavigationLink(destination: SigningFlowView()) {
-                        Text("簽名 IPA")
-                    }
-                }
-                
-                Section(header: Text("安裝")) {
-                    NavigationLink(destination: InstallAppView()) {
-                        Text("安裝 App")
-                    }
-                }
-            }
-            .navigationTitle("簽名")
-        }
-    }
-}
-
 // MARK: - 設定
 struct SettingsView: View {
     @State private var appleID = ""
     @State private var isLoggedIn = false
     @AppStorage(EiliAnisetteMode.preferenceKey) private var anisetteModeRawValue = EiliAnisetteMode.remote.rawValue
+    @AppStorage("advanced.showDirectAFCInstall") private var showDirectAFCInstall = false
 
     private var isOnDeviceMode: Bool {
         EiliAnisetteMode(rawValue: anisetteModeRawValue) == .onDevice
     }
-    
+
     var body: some View {
         NavigationView {
             List {
-                Section(header: Text("賬號")) {
+                Section(header: Text("帳號")) {
                     if isLoggedIn {
                         NavigationLink(destination: AccountView(appleID: $appleID, isLoggedIn: $isLoggedIn)) {
-                            Text("已登入: \(appleID)")
+                            Label("已登入: \(appleID)", systemImage: "person.crop.circle.fill")
                         }
                     } else {
                         NavigationLink(destination: LoginView(appleID: $appleID, isLoggedIn: $isLoggedIn)) {
-                            Text("Apple ID 登入")
+                            Label("Apple ID 登入", systemImage: "person.crop.circle")
                         }
                     }
                 }
 
-                Section(header: Text("偏好設定")) {
-                    NavigationLink(destination: UserCustomizationsView()) {
-                        Label("用戶自定義", systemImage: "slider.horizontal.3")
+                Section(header: Text("簽名與證書")) {
+                    NavigationLink(destination: CertificateView()) {
+                        Label("證書管理", systemImage: "checkmark.seal")
                     }
-                    .accessibilityIdentifier("settings-user-customizations")
-                    .accessibilityHint("設定 On-Device Anisette 模式與管理 ADI 函式庫")
-                }
-
-                Section(header: Text("Developer Portal Services")) {
+                    NavigationLink(destination: AppIDsView()) {
+                        Label("App ID 管理", systemImage: "app.badge")
+                    }
                     NavigationLink(destination: DeveloperPortalView()) {
                         Label("Developer Portal", systemImage: "person.crop.circle.badge.checkmark")
                     }
@@ -994,43 +1019,50 @@ struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("證書")) {
-                    NavigationLink(destination: CertificateView()) {
-                        Text("證書管理")
+                Section(header: Text("Anisette")) {
+                    NavigationLink(destination: UserCustomizationsView()) {
+                        Label("用戶自定義", systemImage: "slider.horizontal.3")
                     }
-                    NavigationLink(destination: AppIDsView()) {
-                        Text("App ID 管理")
-                    }
-                }
-                
-                Section(header: Text("調試")) {
+                    .accessibilityIdentifier("settings-user-customizations")
+                    .accessibilityHint("設定 On-Device Anisette 模式與管理 ADI 函式庫")
                     // Mirrors SideStore's SettingsViewController: the
                     // Anisette Servers row only exists in remote mode.
                     if !isOnDeviceMode {
                         NavigationLink(destination: AnisetteServerView()) {
-                            Text("Anisette 伺服器")
+                            Label("Anisette 伺服器", systemImage: "server.rack")
                         }
                     }
+                }
+
+                Section(header: Text("連線與配對")) {
                     NavigationLink(destination: ConnectionConfigView()) {
-                        Text("連接配置")
+                        Label("連接配置", systemImage: "antenna.radiowaves.left.and.right")
                     }
                     NavigationLink(destination: PairingFileManagementView()) {
-                        Text("配對檔管理")
-                    }
-                    NavigationLink(destination: FileBrowserView(directory: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!)) {
-                        Text("檔案管理")
+                        Label("配對檔管理", systemImage: "link")
                     }
                 }
-                
+
+                Section(header: Text("進階"),
+                        footer: Text("開啟後，My Apps 列表長按選單會多出「直接 AFC 安裝」：用保存的 IPA 直接安裝，不重新簽名。")) {
+                    Toggle(isOn: $showDirectAFCInstall) {
+                        Label("在 App 選單顯示直接 AFC 安裝", systemImage: "arrow.down.app")
+                    }
+                    .accessibilityIdentifier("advanced-show-direct-afc-install")
+                    NavigationLink(destination: FileBrowserView(directory: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!)) {
+                        Label("檔案管理", systemImage: "folder")
+                    }
+                }
+
                 Section(header: Text("關於")) {
                     HStack {
-                        Text("版本")
+                        Label("版本", systemImage: "info.circle")
                         Spacer()
                         Text("1.0")
                             .foregroundColor(.secondary)
                     }
                     NavigationLink(destination: LogView()) {
-                        Text("日誌")
+                        Label("日誌", systemImage: "doc.text")
                     }
                 }
             }
@@ -1051,6 +1083,8 @@ struct SettingsView: View {
                    !savedID.isEmpty {
                     isLoggedIn = true
                     appleID = savedID
+                    // 已登入（含還原 session）：自動註冊本機 UDID 到團隊，已註冊則跳過。
+                    Task { await PaxSigningService.shared.autoRegisterCurrentDevice() }
                 } else {
                     isLoggedIn = false
                     appleID = ""
