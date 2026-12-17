@@ -81,5 +81,20 @@ class IPAImportNavigationTests(unittest.TestCase):
         runner = (ROOT / 'Tests/run-settings-navigation-ui-tests.sh').read_text()
         self.assertIn("extract(picker_source, 'struct DocumentPicker: UIViewControllerRepresentable')", runner)
 
+    def test_lcsign_shaped_five_tabs_light_green(self):
+        tabs = self.app.split('struct MainTabView: View', 1)[1].split('// MARK: - 主頁', 1)[0]
+        for label in ['Label("專案", systemImage: "cube.fill")',
+                      'Label("應用", systemImage: "tray.and.arrow.down.fill")',
+                      'Label("發現", systemImage: "safari.fill")',
+                      'Label("檔案", systemImage: "folder.fill")',
+                      'Label("設定", systemImage: "gearshape.fill")']:
+            self.assertIn(label, tabs)
+        self.assertIn('.preferredColorScheme(.light)', tabs)
+        self.assertIn('static let accent = Color(red: 0.00, green: 0.36, blue: 0.25)', self.app)
+        self.assertIn('Label("匯入檔案", systemImage: "tray.and.arrow.down")', self.sign)
+        settings = self.app.split('struct SettingsView: View', 1)[1]
+        self.assertIn('.listStyle(.insetGrouped)', settings)
+        self.assertIn('Label("證書管理", systemImage: "checkmark.seal.fill")', settings)
+
 if __name__ == '__main__':
     unittest.main()

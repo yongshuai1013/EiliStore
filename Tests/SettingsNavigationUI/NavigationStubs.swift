@@ -25,6 +25,7 @@ struct AnisetteServerView: View { var body: some View { Text("Anisette Servers")
 struct ConnectionConfigView: View { var body: some View { Text("Connection") } }
 struct PairingFileManagementView: View { var body: some View { Text("Pairing") } }
 struct FileBrowserView: View { let directory: URL; var body: some View { Text("Files") } }
+struct FileManagerRootView: View { var body: some View { Text("Files") } }
 struct LogView: View { var body: some View { Text("Logs") } }
 struct AnisetteClientConfigurationView: View { var body: some View { Text("Anisette Client Configuration") } }
 struct SideSignClientConfigurationView: View { var body: some View { Text("SideSign Client Configuration") } }

@@ -29,7 +29,8 @@ struct SourcesView: View {
                 }
                 .padding()
             }
-            .navigationTitle("軟體源")
+            .navigationTitle("發現")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showAddSheet = true }) {

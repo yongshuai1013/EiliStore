@@ -201,6 +201,8 @@ struct UserCustomizationsView: View {
                 resultMessage = "匯入失敗：\(error.localizedDescription)"
             }
         }
+        .background(EiliTheme.background.ignoresSafeArea())
+        .accentColor(EiliTheme.accent)
         .navigationTitle("用戶自定義")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("user-customizations-page")
