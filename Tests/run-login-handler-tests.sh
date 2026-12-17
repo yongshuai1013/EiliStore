@@ -15,6 +15,7 @@ methods = source[start:end].replace('private func ', 'func ')
 # Compile the actual method bodies, not a separately maintained copy of the handler.
 prefix = '''import Foundation
 import SideSign
+final class PaxSigningService { static let shared = PaxSigningService(); func autoRegisterCurrentDevice() async -> Bool { false } }
 @propertyWrapper struct HandlerState<Value> {
     final class Storage {
         var value: Value
