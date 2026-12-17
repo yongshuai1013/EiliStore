@@ -36,8 +36,33 @@ enum EiliAnisetteMode: String, CaseIterable, Identifiable {
         switch self {
         case .remote: return "由所選 Anisette 伺服器產生"
         case .onDevice: return "裝置內以 Unicorn 模擬 Android ADI 產生"
-        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，從 GitHub 獲取 ADI）"
-        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，從 GitHub 獲取 ADI）"
+        case .macOS: return "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，ADI 從來源獲取）"
+        case .windows: return "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，ADI 從來源獲取）"
+        }
+    }
+
+    /// Client-info preset matching this backend, byte-identical to
+    /// what the backend itself presents (Android: AnisetteKit
+    /// defaultClientInfo; macOS/Windows: the vendored Rust crates'
+    /// CLIENT_INFO). A preset that disagrees with the ADI identity
+    /// is the -80045 mismatch, so these move with the backend.
+    var adiClientInfo: String? {
+        switch self {
+        case .remote: return nil
+        case .onDevice:
+            return "<MacBookPro18,3> <macOS;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        case .macOS:
+            return "<MacBookPro16,2> <Mac OS X;26.7.1;25G241> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        case .windows:
+            return "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>"
+        }
+    }
+    var adiUserAgent: String? {
+        switch self {
+        case .remote: return nil
+        case .onDevice: return "AuthKit/1 (Macintosh; OS X 26.6) (com.apple.akd/1.0)"
+        case .macOS: return "akd/1.0 CFNetwork/3860.100.1 Darwin/25.0.0"
+        case .windows: return "akd/1.0 CFNetwork/808.1.4"
         }
     }
 }
@@ -74,6 +99,21 @@ struct EiliADIBackendOption: Identifiable {
     }
 }
 
+
+/// macOS / Windows ADI source, same shape as the Android library
+/// source below: a preset URL the user can override, empty means
+/// preset. The preset adi.json lives in our own GitHub repo and
+/// only points at Apple's binaries.
+struct EiliADISourceConfiguration: Sendable {
+    static let sourceURLKey = "eilistore.anisette.adi.sourceURL"
+    static let defaultSourceURLString =
+        "https://raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json"
+    static var selectedSourceURLString: String {
+        let saved = UserDefaults.standard.string(forKey: sourceURLKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? defaultSourceURLString : saved
+    }
+}
 
 struct EiliODASourceConfiguration: Sendable {
     static let catalogURLKey = "paxstore.anisette.catalogURL"
@@ -374,7 +414,7 @@ actor EiliAnisetteService {
         let binary = dir.appendingPathComponent("adi-binary")
         guard FileManager.default.fileExists(atPath: binary.path) else {
             throw EiliAnisetteError.incompatibleLibraries(
-                "\(mode.adiBackendName) 尚未匯入 ADI JSON；請到設定 > 用戶自定義匯入 ADI JSON 後再登入。")
+                "\(mode.adiBackendName) 尚未獲取 ADI；請到設定 > 用戶自定義 > ADI 來源重新下載後再登入。")
         }
         let idKey = "eilistore.anisette.x86.\(mode.rawValue).identifier"
         let identifier: UUID
@@ -387,7 +427,7 @@ actor EiliAnisetteService {
             }
         }
         let request: [String: String] = [
-            "backend": mode.rawValue,
+            "backend": mode == .macOS ? "macos" : "windows",
             "binaryPath": binary.path,
             "statePath": dir.appendingPathComponent("state.bin").path,
             "identifier": identifier.uuidString,
@@ -442,7 +482,7 @@ actor EiliAnisetteService {
     /// `installer_url` entries extract from Apple's installer;
     /// `data` entries carry the binary inline. Apple ADI binaries are
     /// not bundled: the default JSON is fetched from our GitHub repo
-    /// (fetchADIJSONFromGitHub), a user-imported file also works.
+    /// (fetchADIJSONFromSource).
     /// Returns the
     /// backends actually installed; a JSON with neither backend, a bad
     /// URL, a size outside bounds or a hash mismatch installs nothing
@@ -452,12 +492,13 @@ actor EiliAnisetteService {
     /// like SideStore fetches its server list JSON. The JSON only
     /// points at Apple's binaries (macOS sharebin POST, Windows
     /// iTunes installer); nothing Apple-owned is bundled or mirrored.
-    static let adiJSONGitHubURL = URL(string: "https://raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json")!
-
-    func fetchADIJSONFromGitHub() async throws -> [EiliAnisetteMode] {
-        let (data, response) = try await URLSession.shared.data(from: Self.adiJSONGitHubURL)
+    func fetchADIJSONFromSource() async throws -> [EiliAnisetteMode] {
+        guard let url = Self.httpsURL(EiliADISourceConfiguration.selectedSourceURLString) else {
+            throw EiliAnisetteError.incompatibleLibraries("ADI 來源必須是沒有帳號密碼的 HTTPS 網址。")
+        }
+        let (data, response) = try await URLSession.shared.data(from: url)
         guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
-            throw EiliAnisetteError.incompatibleLibraries("從 GitHub 獲取 adi.json 失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
+            throw EiliAnisetteError.incompatibleLibraries("從來源獲取 adi.json 失敗（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
         }
         return try await importADIJSON(data: data)
     }

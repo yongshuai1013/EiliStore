@@ -93,6 +93,7 @@ struct AnisetteClientConfigurationView: View {
 
             if mode == .interactive {
                 Section("PRIMARY CLIENT HEADERS") {
+                    clientInfoPresetMenu
                     configField("Client Info", headerKey: "X-Mme-Client-Info", key: \.clientInfo, id: "client-config-client-info")
                     configField("User Agent", headerKey: "User-Agent", key: \.userAgent, id: "client-config-user-agent")
                 }
@@ -282,6 +283,68 @@ struct AnisetteClientConfigurationView: View {
         } message: {
             Text("只會刪除用戶自定義設定並清空此頁草稿，不會更改 session 或 ADI。")
         }
+    }
+
+    /// Same dropdown shape as the ADI backend picker: presets are
+    /// byte-identical to what each backend presents, so win/mac
+    /// client-info stays matched to the selected backend. "跟隨
+    /// ADI 後端" clears both fields and lets the backend present
+    /// its own identity.
+    private var clientInfoPresetMenu: some View {
+        Menu {
+            Section("Client Info 預設") {
+                Button {
+                    draft.clientInfo = ""
+                    draft.userAgent = ""
+                    isDirty = true
+                    message = nil
+                } label: {
+                    Label("跟隨 ADI 後端（\(EiliAnisetteMode.selected.adiBackendName)）",
+                          systemImage: draft.clientInfo.isEmpty && draft.userAgent.isEmpty ? "checkmark" : "cpu")
+                }
+                .accessibilityIdentifier("client-config-client-info-follow-backend")
+                ForEach([EiliAnisetteMode.onDevice, .macOS, .windows], id: \.rawValue) { backend in
+                    Button {
+                        draft.clientInfo = backend.adiClientInfo ?? ""
+                        draft.userAgent = backend.adiUserAgent ?? ""
+                        isDirty = true
+                        message = nil
+                    } label: {
+                        Label(backend.adiBackendName,
+                              systemImage: draft.clientInfo == backend.adiClientInfo ? "checkmark" : "cpu")
+                    }
+                    .accessibilityIdentifier("client-config-client-info-\(backend.rawValue)")
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Label("Client Info 預設", systemImage: "cpu")
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                Text(clientInfoPresetName)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .disabled(!isLoaded || isBusy)
+        .accessibilityIdentifier("client-config-client-info-preset")
+    }
+
+    private var clientInfoPresetName: String {
+        if draft.clientInfo.isEmpty && draft.userAgent.isEmpty {
+            return "跟隨 ADI 後端"
+        }
+        for backend in [EiliAnisetteMode.onDevice, .macOS, .windows]
+        where draft.clientInfo == backend.adiClientInfo {
+            return backend.adiBackendName
+        }
+        return "自訂"
     }
 
     private func configField(_ title: String, headerKey: String, key: WritableKeyPath<EiliAnisetteClientConfiguration, String>, id: String, placeholder: String = "空白＝沿用預設") -> some View {

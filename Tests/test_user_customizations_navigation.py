@@ -52,7 +52,7 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertNotIn("NavigationStack {", page)  # iOS 15 remains supported.
         self.assertIn("NavigationLink(destination: AnisetteClientConfigurationView())", page)
         self.assertIn("NavigationLink(destination: SideSignClientConfigurationView())", page)
-        self.assertIn(".fileImporter(", page)  # ADI JSON import (SideStore shape)
+        self.assertNotIn(".fileImporter(", page)  # ADI acquisition moved to the source page
         self.assertNotIn("AnisetteModeSection", page)
         self.assertNotIn("AnisettePresentationModel", page)
 
@@ -106,19 +106,35 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         # macOS/Windows select only in local builds; their ADI comes from an imported JSON file.
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .macOS : nil', service)
         self.assertIn('mode: EiliAnisetteMode.localBuildAvailable ? .windows : nil', service)
-        # ADI acquisition is one JSON file, not raw binaries picked one by one.
-        self.assertIn('accessibilityIdentifier("anisette-import-adi-json")', page)
-        self.assertIn("importADIJSON(from: url)", page)
-        self.assertIn("allowedContentTypes: [.json]", page)
+        # The dropdown holds backends only: acquisition is not in the
+        # menu. It lives on a source page shaped like the Android
+        # library source (preset URL field, save, re-download).
+        self.assertNotIn("從 GitHub 獲取 ADI", page)
+        self.assertNotIn("匯入 ADI JSON", page)
+        self.assertIn("NavigationLink(destination: ADISourceView())", page)
+        self.assertIn('accessibilityIdentifier("customizations-adi-source")', page)
+        # Row text must not wrap/squeeze (screenshot: label broke in two).
+        self.assertIn(".fixedSize(horizontal: true, vertical: false)", page)
         self.assertNotIn("importX86Binary", page)
         self.assertIn("struct EiliADIJSONManifest", service)
-        self.assertIn("func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode]", service)
-        # Default acquisition is GitHub-hosted adi.json (SideStore shape):
-        # App fetches it, macOS downloads via POST, Windows extracts the
-        # pinned iTunes installer; lowercase "macos" key must be looked up.
-        self.assertIn('accessibilityIdentifier("anisette-fetch-adi-json-github")', page)
-        self.assertIn("fetchADIJSONFromGitHub()", page)
+        source = (SOURCES / "ADISourceView.swift").read_text()
+        self.assertIn('Text("LIBRARY SOURCE")', source)
+        self.assertIn('Text("來源網址")', source)
+        self.assertIn('Button("儲存來源")', source)
+        self.assertIn("從來源重新下載 ADI", source)
+        self.assertIn("fetchADIJSONFromSource()", source)
+        self.assertIn("struct EiliADISourceConfiguration", service)
         self.assertIn("raw.githubusercontent.com/yongshuai1013/EiliStore/main/adi.json", service)
+        # Rust bridge expects lowercase "macos"; rawValue is "macOS".
+        self.assertIn('"backend": mode == .macOS ? "macos" : "windows"', service)
+        # Client-info presets: same dropdown shape, win/mac matched
+        # byte-for-byte to what each backend presents.
+        config = (SOURCES / "AnisetteClientConfigurationView.swift").read_text()
+        self.assertIn('accessibilityIdentifier("client-config-client-info-preset")', config)
+        self.assertIn("跟隨 ADI 後端", config)
+        self.assertIn("backend.adiClientInfo", config)
+        self.assertIn("<MacBookPro16,2> <Mac OS X;26.7.1;25G241>", service)
+        self.assertIn("<PC> <Windows;6.2(0,0);9200>", service)
         self.assertIn('let key = mode == .macOS ? "macos" : "windows"', service)
         self.assertIn('request.httpMethod = "POST"', service)
         self.assertIn("installer_url", service)

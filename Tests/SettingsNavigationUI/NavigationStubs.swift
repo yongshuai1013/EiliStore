@@ -71,9 +71,9 @@ struct EiliADIBackendOption: Identifiable {
             .init(id: "android", name: EiliAnisetteMode.onDevice.adiBackendName,
                   detail: EiliAnisetteMode.onDevice.adiBackendDetail, mode: .onDevice),
             .init(id: "macos", name: EiliAnisetteMode.macOS.adiBackendName,
-                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，從 GitHub 獲取 ADI）", mode: .macOS),
+                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 macOS ADI 產生（實驗，ADI 從來源獲取）", mode: .macOS),
             .init(id: "windows", name: EiliAnisetteMode.windows.adiBackendName,
-                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，從 GitHub 獲取 ADI）", mode: .windows),
+                  detail: "裝置內以 TCI Unicorn 模擬 x86_64 Windows CoreADI 產生（實驗，ADI 從來源獲取）", mode: .windows),
         ]
     }
 }
@@ -89,8 +89,7 @@ final class EiliAnisetteService {
     func importLibraries(_ urls: [URL]) async throws -> EiliAnisetteLibraryStatus { .missing }
     func downloadLibraries() async throws -> EiliAnisetteLibraryStatus { .missing }
     func resetLocal() async throws {}
-    func importADIJSON(from url: URL) async throws -> [EiliAnisetteMode] { [] }
-    func fetchADIJSONFromGitHub() async throws -> [EiliAnisetteMode] { [] }
+    func fetchADIJSONFromSource() async throws -> [EiliAnisetteMode] { [] }
 }
 final class PaxAuthService {
     static let shared = PaxAuthService()
@@ -132,6 +131,7 @@ struct EiliAnisetteStorageStatus: Sendable {
 }
 
 struct ODALibraryView: View { var body: some View { Text("Library Source") } }
+struct ADISourceView: View { var body: some View { Text("ADI Source") } }
 struct RustLoginSettingsView: View { var body: some View { Text("Rust Login Settings") } }
 
 struct AnisetteDeviceProfileView: View { var body: some View { Text("Device Profile") } }

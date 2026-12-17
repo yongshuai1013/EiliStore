@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Settings > User Customizations, laid out after SideStore's page: an
 /// ANISETTE section (on-device toggle, client configuration, adi.pb reset)
@@ -11,8 +10,6 @@ struct UserCustomizationsView: View {
     @State private var showingResetConfirmation = false
     @State private var isResetting = false
     @State private var resultMessage: String?
-    @State private var importingADIJSON = false
-    @State private var isFetchingADIJSON = false
 
     private var onDeviceBinding: Binding<Bool> {
         Binding(
@@ -86,26 +83,17 @@ struct UserCustomizationsView: View {
                             .accessibilityIdentifier("anisette-backend-\(option.id)")
                         }
                     }
-                    Button {
-                        fetchADIJSONFromGitHub()
-                    } label: {
-                        Label("從 GitHub 獲取 ADI（macOS／Windows）", systemImage: "arrow.down.circle")
-                    }
-                    .disabled(isFetchingADIJSON)
-                    .accessibilityIdentifier("anisette-fetch-adi-json-github")
-                    Button {
-                        importingADIJSON = true
-                    } label: {
-                        Label("匯入 ADI JSON（macOS／Windows）", systemImage: "arrow.down.doc")
-                    }
-                    .accessibilityIdentifier("anisette-import-adi-json")
                 } label: {
-                    HStack {
+                    HStack(spacing: 8) {
                         Label("目前 ADI 後端", systemImage: "cpu")
                             .foregroundColor(.primary)
-                        Spacer()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
                         Text(selectedMode.adiBackendName)
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -113,6 +101,11 @@ struct UserCustomizationsView: View {
                 }
                 .disabled(isResetting)
                 .accessibilityIdentifier("anisette-current-backend")
+
+                NavigationLink(destination: ADISourceView()) {
+                    Label("ADI 來源（macOS／Windows）", systemImage: "arrow.down.doc")
+                }
+                .accessibilityIdentifier("customizations-adi-source")
 
                 NavigationLink(destination: AnisetteClientConfigurationView()) {
                     Label("Anisette Client Configuration", systemImage: "slider.horizontal.3")
@@ -184,41 +177,9 @@ struct UserCustomizationsView: View {
         } message: {
             Text(resultMessage ?? "")
         }
-        .fileImporter(isPresented: $importingADIJSON,
-                      allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                Task {
-                    do {
-                        let installed = try await EiliAnisetteService.shared.importADIJSON(from: url)
-                        resultMessage = "ADI JSON 已匯入：\(installed.map(\.adiBackendName).joined(separator: "、"))，登入時再驗證。"
-                    } catch {
-                        resultMessage = "匯入失敗：\(error.localizedDescription)"
-                    }
-                }
-            case .failure(let error):
-                resultMessage = "匯入失敗：\(error.localizedDescription)"
-            }
-        }
         .navigationTitle("用戶自定義")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("user-customizations-page")
-    }
-
-    private func fetchADIJSONFromGitHub() {
-        guard !isFetchingADIJSON else { return }
-        isFetchingADIJSON = true
-        resultMessage = "從 GitHub 獲取 adi.json 並獲取 ADI 中（Windows 需下載 iTunes 安裝包抽取，較久）…"
-        Task {
-            do {
-                let installed = try await EiliAnisetteService.shared.fetchADIJSONFromGitHub()
-                resultMessage = "ADI 已獲取：\(installed.map(\.adiBackendName).joined(separator: "、"))，登入時再驗證。"
-            } catch {
-                resultMessage = "獲取失敗：\(error.localizedDescription)"
-            }
-            isFetchingADIJSON = false
-        }
     }
 
     private func resetLocal() {
