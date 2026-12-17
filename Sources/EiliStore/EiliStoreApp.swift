@@ -11,12 +11,12 @@ func expiryColor(days: Int) -> Color {
 }
 
 
-// LCSign 形狀借版面自寫：淺灰底＋深綠 accent＋白卡，狀態色只用於到期判定。
+// Feather 形狀借版面自寫：深色乾淨底＋單一 accent，狀態色只用於到期判定。
 enum EiliTheme {
-    static let accent = Color(red: 0.00, green: 0.36, blue: 0.25)
-    static let background = Color(red: 0.95, green: 0.95, blue: 0.94)
-    static let card = Color.white
-    static let cardStroke = Color.black.opacity(0.06)
+    static let accent = Color(red: 0.42, green: 0.47, blue: 1.00)
+    static let background = Color(red: 0.04, green: 0.04, blue: 0.06)
+    static let card = Color(red: 0.11, green: 0.11, blue: 0.14)
+    static let cardStroke = Color.white.opacity(0.07)
 }
 
 @main
@@ -28,14 +28,14 @@ struct EiliStoreApp: App {
     init() {
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
-        tab.backgroundColor = UIColor(red: 0.96, green: 0.96, blue: 0.95, alpha: 1)
+        tab.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1)
         UITabBar.appearance().standardAppearance = tab
         if #available(iOS 15.0, *) { UITabBar.appearance().scrollEdgeAppearance = tab }
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
-        nav.backgroundColor = UIColor(red: 0.95, green: 0.95, blue: 0.94, alpha: 1)
-        nav.titleTextAttributes = [.foregroundColor: UIColor.black]
-        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.black]
+        nav.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1)
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         do {
@@ -60,32 +60,28 @@ struct EiliStoreApp: App {
 struct MainTabView: View {
     var body: some View {
         TabView {
-            SignInstallView()
-                .tabItem {
-                    Label("專案", systemImage: "cube.fill")
-                }
             MyAppsView()
                 .tabItem {
-                    Label("應用", systemImage: "tray.and.arrow.down.fill")
+                    Label("我的 App", systemImage: "square.grid.2x2.fill")
                 }
+            
             SourcesView()
                 .tabItem {
-                    Label("發現", systemImage: "safari.fill")
+                    Label("軟體源", systemImage: "tray.full.fill")
                 }
-            NavigationView {
-                FileManagerRootView()
-            }
-            .navigationViewStyle(.stack)
-            .tabItem {
-                Label("檔案", systemImage: "folder.fill")
-            }
+            
+            SignInstallView()
+                .tabItem {
+                    Label("簽名", systemImage: "signature")
+                }
+            
             SettingsView()
                 .tabItem {
                     Label("設定", systemImage: "gearshape.fill")
                 }
         }
         .accentColor(EiliTheme.accent)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -158,32 +154,11 @@ struct MyAppsView: View {
                     
                     // App 列表
                     if manager.installedApps.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "cube")
-                                .font(.system(size: 56, weight: .light))
-                                .foregroundColor(.secondary)
-                            Text("還沒有應用")
-                                .font(.title3)
-                                .bold()
-                            Text("匯入 IPA / TIPA 建立項目。\n其它檔案會自動分流處理。")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                            Button {
-                                activeHomeSheet = .importIPA
-                            } label: {
-                                Label("匯入檔案", systemImage: "tray.and.arrow.down")
-                                    .font(.headline)
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(EiliTheme.accent)
-                                    .cornerRadius(14)
-                            }
-                            .accessibilityIdentifier("home-empty-import-file")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 32)
+                        Text("還沒有安裝 App")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding()
                     } else {
                         ForEach(manager.displayApps) { app in
                             AppRowView(app: app, manager: manager) {
@@ -359,9 +334,9 @@ struct MyAppsView: View {
                 }
                 .padding()
             }
-            .navigationTitle("應用")
+            .navigationTitle("我的 App")
             .background(EiliTheme.background.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .onAppear {
                 KeepAlive.shared.start()
                 // 自動啟動常駐心跳（如果有配對檔）
@@ -952,68 +927,25 @@ private struct AppCardInfoSheet: View {
 
 // MARK: - 軟體源（已移至 SourcesView.swift）
 
-// MARK: - 專案（簽名）
+// MARK: - 簽名
 struct SignInstallView: View {
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 16) {
-                    Image(systemName: "cube")
-                        .font(.system(size: 64, weight: .light))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 48)
-                    Text("專案")
-                        .font(.title3)
-                        .bold()
-                    Text("匯入 IPA / TIPA 建立項目。\n其它檔案會自動分流處理。")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
+            List {
+                Section(header: Text("簽名")) {
                     NavigationLink(destination: SigningFlowView()) {
-                        Label("匯入檔案", systemImage: "tray.and.arrow.down")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(EiliTheme.accent)
-                            .cornerRadius(14)
+                        Text("簽名 IPA")
                     }
-                    .accessibilityIdentifier("projects-import-file")
+                }
+                
+                Section(header: Text("安裝")) {
                     NavigationLink(destination: InstallAppView()) {
-                        HStack {
-                            Label("安裝 App", systemImage: "tray.and.arrow.down.fill")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .foregroundColor(.primary)
-                        .padding()
-                        .background(EiliTheme.card)
-                        .cornerRadius(14)
+                        Text("安裝 App")
                     }
-                    Spacer()
-                }
-                .padding()
-            }
-            .background(EiliTheme.background.ignoresSafeArea())
-            .navigationTitle("專案")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Image(systemName: "list.bullet")
-                        .foregroundColor(EiliTheme.accent)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: SigningFlowView()) {
-                        Image(systemName: "plus")
-                            .foregroundColor(EiliTheme.accent)
-                    }
-                    .accessibilityIdentifier("projects-add")
                 }
             }
+            .navigationTitle("簽名")
         }
-        .navigationViewStyle(.stack)
     }
 }
 
@@ -1033,11 +965,11 @@ struct SettingsView: View {
                 Section(header: Text("賬號")) {
                     if isLoggedIn {
                         NavigationLink(destination: AccountView(appleID: $appleID, isLoggedIn: $isLoggedIn)) {
-                            Label("已登入: \(appleID)", systemImage: "person.crop.circle.fill")
+                            Text("已登入: \(appleID)")
                         }
                     } else {
                         NavigationLink(destination: LoginView(appleID: $appleID, isLoggedIn: $isLoggedIn)) {
-                            Label("Apple ID 登入", systemImage: "person.crop.circle")
+                            Text("Apple ID 登入")
                         }
                     }
                 }
@@ -1064,10 +996,10 @@ struct SettingsView: View {
 
                 Section(header: Text("證書")) {
                     NavigationLink(destination: CertificateView()) {
-                        Label("證書管理", systemImage: "checkmark.seal.fill")
+                        Text("證書管理")
                     }
                     NavigationLink(destination: AppIDsView()) {
-                        Label("App ID 管理", systemImage: "app.badge.fill")
+                        Text("App ID 管理")
                     }
                 }
                 
@@ -1076,17 +1008,17 @@ struct SettingsView: View {
                     // Anisette Servers row only exists in remote mode.
                     if !isOnDeviceMode {
                         NavigationLink(destination: AnisetteServerView()) {
-                            Label("Anisette 伺服器", systemImage: "server.rack")
+                            Text("Anisette 伺服器")
                         }
                     }
                     NavigationLink(destination: ConnectionConfigView()) {
-                        Label("連接配置", systemImage: "network")
+                        Text("連接配置")
                     }
                     NavigationLink(destination: PairingFileManagementView()) {
-                        Label("配對檔管理", systemImage: "iphone")
+                        Text("配對檔管理")
                     }
                     NavigationLink(destination: FileBrowserView(directory: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!)) {
-                        Label("檔案管理", systemImage: "folder.fill")
+                        Text("檔案管理")
                     }
                 }
                 
@@ -1098,14 +1030,11 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                     NavigationLink(destination: LogView()) {
-                        Label("日誌", systemImage: "doc.text.fill")
+                        Text("日誌")
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .background(EiliTheme.background.ignoresSafeArea())
             .navigationTitle("設定")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     // Keep customizations reachable even when the list restores a lower scroll position.

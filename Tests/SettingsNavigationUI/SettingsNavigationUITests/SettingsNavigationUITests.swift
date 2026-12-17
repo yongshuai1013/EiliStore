@@ -98,7 +98,7 @@ final class SettingsNavigationUITests: XCTestCase {
             XCTAssertNotNil(type, "UTType should resolve \(ext) when public.item conformance is requested")
             XCTAssertTrue(type?.conforms(to: .item) == true, "\(ext) should be a subtype of public.item")
         }
-        app.tabBars.buttons["應用"].tap()
+        app.tabBars.buttons["我的 App"].tap()
         let launcher = app.buttons["harness-open-ipa-import"]
         XCTAssertTrue(launcher.waitForExistence(timeout: 10))
         launcher.tap()

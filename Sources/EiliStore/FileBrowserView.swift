@@ -25,9 +25,7 @@ struct FileManagerRootView: View {
                 EmptyView()
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("檔案")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("檔案管理")
     }
 }
 
