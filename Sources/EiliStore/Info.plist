@@ -32,5 +32,60 @@
     </array>
     <key>NSCameraUsageDescription</key>
     <string>掃描 Session 二維碼需要使用相機</string>
+    <key>CFBundleIcons</key>
+    <dict>
+        <key>CFBundleAlternateIcons</key>
+        <dict>
+            <key>AppIconBlue</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconBlue</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+            <key>AppIconTeal</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconTeal</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+            <key>AppIconGreen</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconGreen</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+            <key>AppIconOrange</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconOrange</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+            <key>AppIconPink</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconPink</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+            <key>AppIconPurple</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array><string>AppIconPurple</string></array>
+                <key>UIPrerenderedIcon</key>
+                <false/>
+            </dict>
+        </dict>
+        <key>CFBundlePrimaryIcon</key>
+        <dict>
+            <key>CFBundleIconFiles</key>
+            <array><string>AppIcon</string></array>
+            <key>UIPrerenderedIcon</key>
+            <false/>
+        </dict>
+    </dict>
 </dict>
 </plist>

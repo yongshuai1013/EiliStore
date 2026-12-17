@@ -56,6 +56,7 @@ app_source = Path(sys.argv[1]).read_text()
 sign_source = Path(sys.argv[2]).read_text()
 picker_source = Path(sys.argv[3]).read_text()
 parts = ['import SwiftUI', 'import UniformTypeIdentifiers',
+         extract(app_source, 'enum EiliAccentTheme'),
          extract(app_source, 'enum EiliTheme'),
          extract(app_source, 'struct MainTabView: View'),
          extract(app_source, 'struct SettingsView: View'),

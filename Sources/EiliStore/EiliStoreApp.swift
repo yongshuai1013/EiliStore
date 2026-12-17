@@ -12,8 +12,51 @@ func expiryColor(days: Int) -> Color {
 
 
 // Feather 形狀借版面自寫：深色乾淨底＋單一 accent，狀態色只用於到期判定。
+enum EiliAccentTheme: String, CaseIterable, Identifiable {
+    case bluePurple, blue, teal, green, orange, pink, purple
+    var id: String { rawValue }
+    static let preferenceKey = "theme.accent"
+    var name: String {
+        switch self {
+        case .bluePurple: return "藍紫"
+        case .blue: return "藍色"
+        case .teal: return "青色"
+        case .green: return "綠色"
+        case .orange: return "橙色"
+        case .pink: return "粉色"
+        case .purple: return "紫色"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .bluePurple: return Color(red: 0.42, green: 0.47, blue: 1.00)
+        case .blue: return Color(red: 0.04, green: 0.52, blue: 1.00)
+        case .teal: return Color(red: 0.00, green: 0.78, blue: 0.75)
+        case .green: return Color(red: 0.20, green: 0.78, blue: 0.35)
+        case .orange: return Color(red: 1.00, green: 0.58, blue: 0.00)
+        case .pink: return Color(red: 1.00, green: 0.35, blue: 0.60)
+        case .purple: return Color(red: 0.68, green: 0.32, blue: 0.87)
+        }
+    }
+    /// 對應的備用 App 圖標名（nil＝預設圖標）。
+    var alternateIconName: String? {
+        switch self {
+        case .bluePurple: return nil
+        case .blue: return "AppIconBlue"
+        case .teal: return "AppIconTeal"
+        case .green: return "AppIconGreen"
+        case .orange: return "AppIconOrange"
+        case .pink: return "AppIconPink"
+        case .purple: return "AppIconPurple"
+        }
+    }
+    static var selected: EiliAccentTheme {
+        EiliAccentTheme(rawValue: UserDefaults.standard.string(forKey: preferenceKey) ?? "") ?? .bluePurple
+    }
+}
+
 enum EiliTheme {
-    static let accent = Color(red: 0.42, green: 0.47, blue: 1.00)
+    static var accent: Color { EiliAccentTheme.selected.color }
     static let background = Color(red: 0.04, green: 0.04, blue: 0.06)
     static let card = Color(red: 0.11, green: 0.11, blue: 0.14)
     static let cardStroke = Color.white.opacity(0.07)
@@ -58,6 +101,7 @@ struct EiliStoreApp: App {
 }
 
 struct MainTabView: View {
+    @AppStorage(EiliAccentTheme.preferenceKey) private var accentRawValue = EiliAccentTheme.bluePurple.rawValue
     var body: some View {
         TabView {
             SourcesView()
@@ -82,6 +126,7 @@ struct MainTabView: View {
         }
         .accentColor(EiliTheme.accent)
         .preferredColorScheme(.dark)
+        .id(accentRawValue)
     }
 }
 
@@ -845,6 +890,8 @@ private struct AppCardContextMenuModifier: ViewModifier {
     let savedIPAPath: String?
     let onDirectInstall: () -> Void
     @AppStorage("advanced.showDirectAFCInstall") private var showDirectAFCInstall = false
+    @AppStorage(EiliAccentTheme.preferenceKey) private var accentRawValue = EiliAccentTheme.bluePurple.rawValue
+    @State private var iconMessage: String?
     @State private var isShowingInfo = false
 
     func body(content: Content) -> some View {
@@ -981,6 +1028,8 @@ struct SettingsView: View {
     @State private var isLoggedIn = false
     @AppStorage(EiliAnisetteMode.preferenceKey) private var anisetteModeRawValue = EiliAnisetteMode.remote.rawValue
     @AppStorage("advanced.showDirectAFCInstall") private var showDirectAFCInstall = false
+    @AppStorage(EiliAccentTheme.preferenceKey) private var accentRawValue = EiliAccentTheme.bluePurple.rawValue
+    @State private var iconMessage: String?
 
     private var isOnDeviceMode: Bool {
         EiliAnisetteMode(rawValue: anisetteModeRawValue) == .onDevice
@@ -1043,6 +1092,69 @@ struct SettingsView: View {
                     }
                 }
 
+                Section(header: Text("主題"),
+                        footer: Text("主題色即時套用；圖標樣式換的是主畫面 App 圖標，系統會跳確認。")) {
+                    Menu {
+                        ForEach(EiliAccentTheme.allCases) { theme in
+                            Button {
+                                accentRawValue = theme.rawValue
+                            } label: {
+                                if theme.rawValue == accentRawValue {
+                                    Label(theme.name, systemImage: "checkmark")
+                                } else {
+                                    Label(theme.name, systemImage: "circle.fill")
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Label("主題色", systemImage: "paintpalette")
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Circle()
+                                .fill(EiliAccentTheme.selected.color)
+                                .frame(width: 18, height: 18)
+                            Text(EiliAccentTheme.selected.name)
+                                .foregroundColor(.secondary)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("settings-theme-accent")
+
+                    ForEach(EiliAccentTheme.allCases) { theme in
+                        Button {
+                            setIcon(theme)
+                        } label: {
+                            HStack(spacing: 12) {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(LinearGradient(colors: [theme.color, theme.color.opacity(0.55)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 44, height: 44)
+                                    .overlay(
+                                        Text("EL")
+                                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                                            .foregroundColor(.white)
+                                    )
+                                Text("圖標樣式：\(theme.name)")
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if UIApplication.shared.alternateIconName == theme.alternateIconName {
+                                    Image(systemName: "checkmark")
+                                        .foregroundColor(EiliTheme.accent)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("settings-icon-\(theme.rawValue)")
+                    }
+                    if let iconMessage {
+                        Text(iconMessage)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
                 Section(header: Text("進階"),
                         footer: Text("開啟後，My Apps 列表長按選單會多出「直接 AFC 安裝」：用保存的 IPA 直接安裝，不重新簽名。")) {
                     Toggle(isOn: $showDirectAFCInstall) {
@@ -1089,6 +1201,20 @@ struct SettingsView: View {
                     isLoggedIn = false
                     appleID = ""
                 }
+            }
+        }
+    }
+
+    private func setIcon(_ theme: EiliAccentTheme) {
+        guard UIApplication.shared.supportsAlternateIcons else {
+            iconMessage = "此裝置不支援更換 App 圖標。"
+            return
+        }
+        guard UIApplication.shared.alternateIconName != theme.alternateIconName else { return }
+        UIApplication.shared.setAlternateIconName(theme.alternateIconName) { error in
+            DispatchQueue.main.async {
+                iconMessage = error.map { "換圖標失敗：\($0.localizedDescription)" }
+                    ?? "圖標已換成\(theme.name)。"
             }
         }
     }
