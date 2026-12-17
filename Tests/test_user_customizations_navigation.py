@@ -85,15 +85,17 @@ class UserCustomizationsNavigationTests(unittest.TestCase):
         self.assertFalse((SOURCES / "AnisetteModeSection.swift").exists())
         self.assertFalse((SOURCES / "AnisettePresentationModel.swift").exists())
 
-    def test_adi_backend_picker_is_a_sheet_of_local_backends_only(self):
+    def test_adi_backend_picker_is_a_dropdown_menu_of_local_backends_only(self):
         page = (SOURCES / "UserCustomizationsView.swift").read_text()
         self.assertIn('accessibilityIdentifier("anisette-current-backend")', page)
         self.assertIn("selectedMode.adiBackendName", page)
         self.assertIn("ForEach(EiliADIBackendOption.all)", page)
-        # Options live in a popup sheet, not as rows on the page.
-        self.assertIn('.confirmationDialog("選擇 ADI 後端"', page)
-        self.assertIn("showingBackendPicker = true", page)
-        self.assertIn('Button("取消", role: .cancel)', page)
+        # Options live in an ALink-shaped dropdown menu from the row,
+        # not as rows on the page and not in a bottom popup sheet.
+        self.assertIn("Menu {", page)
+        self.assertIn('Section("ADI 後端")', page)
+        self.assertNotIn('.confirmationDialog("選擇 ADI 後端"', page)
+        self.assertNotIn("showingBackendPicker", page)
         # Remote is not a picker option: switch off means remote.
         self.assertIn("get: { selectedMode != .remote }", page)
         self.assertIn("anisetteModeRawValue = EiliAnisetteMode.remote.rawValue", page)

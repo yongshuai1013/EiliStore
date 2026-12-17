@@ -12,7 +12,6 @@ struct UserCustomizationsView: View {
     @State private var isResetting = false
     @State private var resultMessage: String?
     @State private var importingADIJSON = false
-    @State private var showingBackendPicker = false
 
     private var onDeviceBinding: Binding<Bool> {
         Binding(
@@ -65,8 +64,33 @@ struct UserCustomizationsView: View {
                         .foregroundColor(.secondary)
                 }
 
-                Button {
-                    showingBackendPicker = true
+                // ALink-shaped dropdown: tap the current backend and a
+                // menu drops from the row (title + options with icons),
+                // instead of a bottom popup sheet.
+                Menu {
+                    Section("ADI 後端") {
+                        ForEach(EiliADIBackendOption.all) { option in
+                            Button {
+                                if let mode = option.mode {
+                                    anisetteModeRawValue = mode.rawValue
+                                }
+                            } label: {
+                                if option.mode == selectedMode {
+                                    Label(option.name, systemImage: "checkmark")
+                                } else {
+                                    Label(option.name, systemImage: "cpu")
+                                }
+                            }
+                            .disabled(!option.isAvailable)
+                            .accessibilityIdentifier("anisette-backend-\(option.id)")
+                        }
+                    }
+                    Button {
+                        importingADIJSON = true
+                    } label: {
+                        Label("匯入 ADI JSON（macOS／Windows）", systemImage: "arrow.down.doc")
+                    }
+                    .accessibilityIdentifier("anisette-import-adi-json")
                 } label: {
                     HStack {
                         Label("目前 ADI 後端", systemImage: "cpu")
@@ -140,28 +164,6 @@ struct UserCustomizationsView: View {
                 }
                 .accessibilityIdentifier("customizations-rust-login-settings")
             }
-        }
-        .confirmationDialog("選擇 ADI 後端", isPresented: $showingBackendPicker, titleVisibility: .visible) {
-            ForEach(EiliADIBackendOption.all) { option in
-                Button(option.mode == selectedMode ? "✓ \(option.name)" : option.name) {
-                    if let mode = option.mode {
-                        anisetteModeRawValue = mode.rawValue
-                    }
-                }
-                .disabled(!option.isAvailable)
-                .accessibilityIdentifier("anisette-backend-\(option.id)")
-            }
-            Button("匯入 ADI JSON（macOS／Windows）") {
-                // Let the sheet finish dismissing before presenting
-                // the file importer, or iOS drops the presentation.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    importingADIJSON = true
-                }
-            }
-            .accessibilityIdentifier("anisette-import-adi-json")
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("遠端伺服器不在此列：關閉 On-Device Anisette 開關即使用遠端。macOS／Windows 的 ADI 不預設在 App 內，照 SideStore 形狀匯入一個 ADI JSON（backends.macos／windows 各給 https url＋sha256，或 base64 data），App 下載驗證後安裝。")
         }
         .confirmationDialog("重設本機 Anisette？", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
             Button("重設本機資料", role: .destructive) { resetLocal() }
